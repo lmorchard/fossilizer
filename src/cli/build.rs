@@ -1,7 +1,6 @@
 use anyhow::Result;
 use clap::Args;
 use fossilizer::{config, db, media, site_generator, templates};
-use std::error::Error;
 
 #[derive(Debug, Args)]
 pub struct BuildArgs {
@@ -25,7 +24,7 @@ pub struct BuildArgs {
     theme: Option<String>,
 }
 
-pub async fn command(args: &BuildArgs) -> Result<(), Box<dyn Error>> {
+pub async fn command(args: &BuildArgs) -> Result<()> {
     let clean = args.clean;
     let skip_index = args.skip_index;
     let skip_index_json = args.skip_index_json;
@@ -34,7 +33,7 @@ pub async fn command(args: &BuildArgs) -> Result<(), Box<dyn Error>> {
 
     config::update(|config| {
         if let Some(theme) = &args.theme {
-            config.theme = theme.clone();
+            config.theme.clone_from(theme);
         }
     })?;
 
@@ -45,7 +44,7 @@ pub async fn command(args: &BuildArgs) -> Result<(), Box<dyn Error>> {
     // (possibly --clean) build-path reset, so a clean never wipes media that
     // hasn't been migrated yet.
     media::migrate_legacy_media(&config.build_path, &config.media_path())?;
-    site_generator::setup_build_path(&config.build_path, &clean)?;
+    site_generator::setup_build_path(&config.build_path, clean)?;
 
     if !skip_assets {
         site_generator::copy_web_assets(&config.build_path)?;

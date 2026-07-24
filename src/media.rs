@@ -1,4 +1,4 @@
-use std::error::Error;
+use anyhow::{anyhow, Result};
 use std::fs;
 use std::path::Path;
 
@@ -12,7 +12,12 @@ use std::path::Path;
 /// - `build_path/media` is a symlink (a stale artifact of the earlier symlink
 ///   scheme) → remove the symlink entry; media already lives in `media_path`.
 /// - absent → nothing to do.
-pub fn migrate_legacy_media(build_path: &Path, media_path: &Path) -> Result<(), Box<dyn Error>> {
+///
+/// # Errors
+/// Returns an error if both the legacy directory and `media_path` already hold
+/// media (ambiguous — refuses to clobber), if `build_path/media` is neither a
+/// directory nor a symlink, or if a filesystem operation fails.
+pub fn migrate_legacy_media(build_path: &Path, media_path: &Path) -> Result<()> {
     let link = build_path.join("media");
     let media_existed = media_path.exists();
 
@@ -25,12 +30,11 @@ pub fn migrate_legacy_media(build_path: &Path, media_path: &Path) -> Result<(), 
             let legacy_nonempty = dir_has_entries(&link)?;
             let media_nonempty = media_existed && dir_has_entries(media_path)?;
             if legacy_nonempty && media_nonempty {
-                return Err(format!(
+                return Err(anyhow!(
                     "both {link:?} (legacy media directory) and {media_path:?} contain \
                      media; refusing to migrate automatically. Merge them into \
                      {media_path:?}, remove {link:?}, then re-run."
-                )
-                .into());
+                ));
             }
             if legacy_nonempty {
                 // Promote the legacy dir to become the media store. An empty
@@ -49,25 +53,24 @@ pub fn migrate_legacy_media(build_path: &Path, media_path: &Path) -> Result<(), 
             }
         }
         Ok(_) => {
-            return Err(format!(
+            return Err(anyhow!(
                 "{link:?} exists but is neither a directory nor a symlink; \
                  remove it and re-run."
-            )
-            .into());
+            ));
         }
         Err(ref e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(Box::new(e)),
+        Err(e) => return Err(e.into()),
     }
     Ok(())
 }
 
-fn dir_has_entries(p: &Path) -> Result<bool, Box<dyn Error>> {
+fn dir_has_entries(p: &Path) -> Result<bool> {
     Ok(fs::read_dir(p)?.next().is_some())
 }
 
 /// Move a directory, falling back to copy-then-remove when a plain rename is
 /// not possible (e.g. `EXDEV` across filesystems).
-fn move_dir(from: &Path, to: &Path) -> Result<(), Box<dyn Error>> {
+fn move_dir(from: &Path, to: &Path) -> Result<()> {
     match fs::rename(from, to) {
         Ok(()) => Ok(()),
         // A plain rename only fails to cross filesystems with `CrossesDevices`
@@ -75,11 +78,11 @@ fn move_dir(from: &Path, to: &Path) -> Result<(), Box<dyn Error>> {
         // error (permissions, unexpected state) is real — surface it rather than
         // masking it behind a copy.
         Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => copy_dir_across(from, to),
-        Err(e) => Err(Box::new(e)),
+        Err(e) => Err(e.into()),
     }
 }
 
-fn copy_dir_across(from: &Path, to: &Path) -> Result<(), Box<dyn Error>> {
+fn copy_dir_across(from: &Path, to: &Path) -> Result<()> {
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -196,7 +199,7 @@ mod tests {
         fs::write(build.join("media").join("keep.bin"), b"do-not-lose").unwrap();
 
         migrate_legacy_media(&build, &media).unwrap();
-        crate::site_generator::setup_build_path(&build, &true).unwrap();
+        crate::site_generator::setup_build_path(&build, true).unwrap();
 
         assert_eq!(fs::read(media.join("keep.bin")).unwrap(), b"do-not-lose");
         assert!(!build.join("media").exists());
