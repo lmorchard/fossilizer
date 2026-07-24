@@ -1,7 +1,7 @@
 use crate::activitystreams::Actor;
 
 use crate::{activitystreams, db};
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use flate2::read::GzDecoder;
 use rand::distributions::Alphanumeric;
 use rand::{thread_rng, Rng};
@@ -128,6 +128,20 @@ impl Importer {
         R: ?Sized,
         R: Read,
     {
+        // #49 zip-slip guard: reject any entry whose path could escape the
+        // media directory. The zip path is already protected by
+        // `enclosed_name()`; this closes the tar path, which joins entry paths
+        // directly. Bail on the whole import — a traversal entry is hostile,
+        // not a recoverable data hiccup.
+        if entry_path.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        }) {
+            bail!("unsafe archive entry path (path traversal): {entry_path:?}");
+        }
+
         let media_path = self.media_path.as_path();
 
         let output_path = PathBuf::new()
@@ -209,5 +223,154 @@ impl Importer {
         }
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::activities::Activities;
+
+    fn fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/resources/test")
+            .join(name)
+    }
+
+    fn count_files(root: &Path) -> usize {
+        WalkDir::new(root)
+            .into_iter()
+            .filter_map(std::result::Result::ok)
+            .filter(|e| e.file_type().is_file())
+            .count()
+    }
+
+    /// Import an archive fixture into a temp file-backed DB + temp media dir,
+    /// then reopen the DB to read back the imported published days.
+    fn import_archive(
+        fixture_name: &str,
+        skip_media: bool,
+    ) -> (tempfile::TempDir, PathBuf, Vec<(String, usize)>) {
+        let dir = tempfile::tempdir().unwrap();
+        let media_path = dir.path().join("media");
+        fs::create_dir_all(&media_path).unwrap();
+        let db_path = dir.path().join("data.sqlite3");
+
+        let conn = crate::db::open_migrated_file(&db_path).unwrap();
+        let mut importer = Importer::new(conn, media_path.clone(), skip_media);
+        importer.import(&fixture(fixture_name)).unwrap();
+        drop(importer); // release the connection's lock on the db file
+
+        let conn2 = rusqlite::Connection::open(&db_path).unwrap();
+        let days = Activities::new(&conn2).get_published_days().unwrap();
+        (dir, media_path, days)
+    }
+
+    /// Build a raw tar archive containing a single entry with an arbitrary
+    /// name. The `tar` crate's writer refuses to emit `..` in a path, so a
+    /// hostile archive has to be assembled by hand (512-byte ustar header +
+    /// padded data + two zero end-of-archive blocks). This is what lets the
+    /// test exercise a real path-traversal entry through `import()`.
+    fn raw_tar_with_entry(name: &str, data: &[u8]) -> Vec<u8> {
+        let mut header = [0u8; 512];
+        header[..name.len()].copy_from_slice(name.as_bytes());
+        header[100..108].copy_from_slice(b"0000644\0"); // mode
+        header[108..116].copy_from_slice(b"0000000\0"); // uid
+        header[116..124].copy_from_slice(b"0000000\0"); // gid
+        header[124..136].copy_from_slice(format!("{:011o}\0", data.len()).as_bytes()); // size
+        header[136..148].copy_from_slice(b"00000000000\0"); // mtime
+        header[156] = b'0'; // typeflag: regular file
+        header[257..263].copy_from_slice(b"ustar\0");
+        header[263..265].copy_from_slice(b"00");
+        // Checksum: sum of all header bytes with the checksum field as spaces.
+        header[148..156].copy_from_slice(b"        ");
+        let checksum: u32 = header.iter().map(|&b| u32::from(b)).sum();
+        header[148..156].copy_from_slice(format!("{checksum:06o}\0 ").as_bytes());
+
+        let mut out = Vec::new();
+        out.extend_from_slice(&header);
+        out.extend_from_slice(data);
+        out.resize(out.len() + (512 - data.len() % 512) % 512, 0); // pad data block
+        out.resize(out.len() + 1024, 0); // two zero blocks terminate the archive
+        out
+    }
+
+    #[test]
+    fn import_rejects_zip_slip_tar_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        // Nest the media path so a bounded number of `../` escapes it while
+        // staying inside the tempdir (so a broken guard cannot pollute the fs).
+        let media_path = dir.path().join("a/b/c/media");
+        fs::create_dir_all(&media_path).unwrap();
+        // media_attachments/../../../evil.jpg resolves to media_path's parent.
+        let escaped = media_path.parent().unwrap().join("evil.jpg");
+
+        let tar_path = dir.path().join("evil.tar");
+        fs::write(
+            &tar_path,
+            raw_tar_with_entry("media_attachments/../../../evil.jpg", b"pwned"),
+        )
+        .unwrap();
+
+        let conn = crate::db::open_in_memory().unwrap();
+        let mut importer = Importer::new(conn, media_path, false);
+        let err = importer.import(&tar_path).unwrap_err();
+
+        assert!(
+            err.to_string().contains("path traversal"),
+            "expected the zip-slip guard to reject the entry, got: {err}"
+        );
+        assert!(
+            !escaped.exists(),
+            "traversal entry must not be written outside the media dir"
+        );
+    }
+
+    #[test]
+    fn import_unsupported_extension_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let txt = dir.path().join("not-an-archive.txt");
+        fs::write(&txt, b"nope").unwrap();
+        let conn = crate::db::open_in_memory().unwrap();
+        let mut importer = Importer::new(conn, dir.path().join("media"), true);
+        let err = importer.import(&txt).unwrap_err();
+        assert!(err.to_string().contains("unsupported archive format"));
+    }
+
+    #[test]
+    fn import_tar_gz_ingests_outbox_actor_and_media() {
+        let (_dir, media_path, days) = import_archive("mastodon-export.tar.gz", false);
+        // The tar.gz fixture's outbox spans 23 distinct public days; the first
+        // is 2016-11-01 with 7 public activities. Asserting the first bucket
+        // exercises date derivation + public filtering + grouping together.
+        assert_eq!(days.len(), 23, "tar.gz outbox groups into 23 public days");
+        assert_eq!(days[0], ("2016/11/01".to_string(), 7));
+        assert!(
+            count_files(&media_path) > 0,
+            "media attachments should be extracted"
+        );
+    }
+
+    #[test]
+    fn import_zip_ingests_activities() {
+        // The .zip fixture is a distinct export (2022-2023). This asserts the
+        // by-extension dispatch reaches the zip path and ingests its outbox.
+        let (_dir, _media_path, days) = import_archive("mastodon-export.zip", true);
+        assert!(!days.is_empty(), "zip outbox should import activities");
+        assert_eq!(days[0], ("2022/11/10".to_string(), 1));
+    }
+
+    #[test]
+    fn import_skip_media_leaves_media_empty() {
+        let (_dir, media_path, days) = import_archive("mastodon-export.tar.gz", true);
+        assert!(
+            !days.is_empty(),
+            "activities still imported when media is skipped"
+        );
+        assert_eq!(
+            count_files(&media_path),
+            0,
+            "skip_media must extract no files"
+        );
     }
 }

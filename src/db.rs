@@ -59,7 +59,20 @@ pub fn upgrade() -> Result<()> {
 /// a fresh connection, so tests stay hermetic and parallel-safe.
 #[cfg(test)]
 pub(crate) fn open_in_memory() -> Result<Connection> {
-    let mut conn = Connection::open_in_memory()?;
+    prepare_test_conn(Connection::open_in_memory()?)
+}
+
+/// Open a fully-migrated file-backed database for tests. Needed when a test
+/// hands the connection to something that takes ownership (e.g. `Importer`)
+/// and still wants to query the result afterward via a second connection —
+/// which an in-memory database cannot share.
+#[cfg(test)]
+pub(crate) fn open_migrated_file(path: &Path) -> Result<Connection> {
+    prepare_test_conn(Connection::open(path)?)
+}
+
+#[cfg(test)]
+fn prepare_test_conn(mut conn: Connection) -> Result<Connection> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
     rusqlite::vtab::array::load_module(&conn)?;
     MIGRATIONS.to_latest(&mut conn)?;

@@ -203,13 +203,18 @@ Tests:
 - `handle_outbox_imports_collection` / `handle_actor_imports_actor` via the fixtures already exercised by the archive tests (documented as covered there — no standalone duplicate).
 
 **Verification — automated:**
-- [ ] `cargo test --locked importer` — zip-slip test FAILS before the guard, PASSES after (run once pre-guard to confirm the vuln)
-- [ ] `make test` passes
-- [ ] `make check` passes
+- [x] `cargo test --locked importer` — zip-slip test FAILED before the guard, PASSES after (confirmed the vuln)
+- [x] `make test` passes (31 passed, +5)
+- [x] `make check` passes
 
 **Verification — manual:**
-- [ ] Confirm the escaped file (`fossilizer-zipslip-escape.jpg` outside the temp media dir) is absent after the rejected import.
-- [ ] Confirm the legit tar.gz fixture import still extracts media (guard didn't over-reject `Normal` components).
+- [x] Escaped file absent after rejected import (asserted `!escaped.exists()` + guard-specific error message).
+- [x] Legit tar.gz fixture still extracts media (asserted `count_files(&media_path) > 0`).
+
+**Deviations from plan (all noted):**
+- Added a second test helper `db::open_migrated_file(&Path)` (file-backed) alongside `open_in_memory` — `Importer` owns its `Connection`, so a file DB reopened by a second connection is needed to query the import result (in-memory can't be shared).
+- The `tar` crate's writer refuses to emit a `..` path, so the zip-slip fixture is a hand-built raw tar (512-byte ustar header) rather than `tar::Builder`.
+- Corrected fixture-data assumptions: `mastodon-export.tar.gz` outbox has 23 public days (first `2016/11/01` ×7), and `mastodon-export.zip` is a *distinct* export (2022-2023), so the "dispatch parity" test became "zip ingests activities" instead of a tar/zip equality check.
 
 ---
 
