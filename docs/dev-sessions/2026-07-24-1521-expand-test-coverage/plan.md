@@ -149,12 +149,12 @@ async fn run_surfaces_task_failure() -> Result<()> {
 ```
 
 **Verification — automated:**
-- [ ] `cargo test --locked downloader::` passes (incl. existing `test_downloadtasks_producer_consumer` — happy path still `Ok`)
-- [ ] `make test` passes
-- [ ] `make check` passes
+- [x] `cargo test --locked downloader::` passes (5 tests; existing `test_downloadtasks_producer_consumer` happy path still `Ok`)
+- [x] `make test` passes (26 passed, +3)
+- [x] `make check` passes
 
 **Verification — manual:**
-- [ ] Re-read the `run()` loop: an all-success queue still returns `Ok(())` and does not `bail`.
+- [x] Re-read the `run()` loop: failures are counted and drained; `bail` only fires post-loop when `failed > 0`, so an all-success queue still returns `Ok(())`.
 
 ---
 
