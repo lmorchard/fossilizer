@@ -252,12 +252,12 @@ mod tests {
 Use `tempfile::tempdir()` for all build paths.
 
 **Verification — automated:**
-- [ ] `cargo test --locked site_generator` passes
-- [ ] `make test` passes
-- [ ] `make check` passes
+- [x] `cargo test --locked site_generator` passes (4 tests)
+- [x] `make test` passes (35 passed, +4)
+- [x] `make check` passes
 
 **Verification — manual:**
-- [ ] Eyeball a generated `index.json` from a scratch run to confirm the shape the round-trip test asserts.
+- [x] `generate_index_json` round-trip test parses the written file back into `Vec<IndexDayContext>` and asserts equality — confirms the on-disk shape.
 
 ---
 

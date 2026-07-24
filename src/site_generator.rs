@@ -226,3 +226,99 @@ pub fn generate_index_json(
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::activities::Activities;
+
+    const ACTIVITY: &str = include_str!("./resources/test/activity-with-attachment.json");
+
+    /// Build an in-memory DB seeded with public activities. Each `(id, published)`
+    /// pair clones the fixture and overrides its `id` (a UNIQUE generated column)
+    /// and top-level `published` (which drives `publishedYearMonthDay`).
+    fn seed_conn(entries: &[(&str, &str)]) -> rusqlite::Connection {
+        let conn = db::open_in_memory().unwrap();
+        let base: serde_json::Value = serde_json::from_str(ACTIVITY).unwrap();
+        let activities = Activities::new(&conn);
+        for (id, published) in entries {
+            let mut value = base.clone();
+            value["id"] = serde_json::json!(format!("https://example.test/act/{id}"));
+            value["published"] = serde_json::json!(published);
+            activities.import_activity(&value).unwrap();
+        }
+        conn
+    }
+
+    #[test]
+    fn plan_activities_pages_builds_day_context() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().to_path_buf();
+        let conn = seed_conn(&[("a", "2021-07-01T00:53:18Z")]);
+
+        let entries = plan_activities_pages(&build, &Activities::new(&conn))?;
+
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].current.date, "2021/07/01");
+        assert_eq!(entries[0].current.count, 1);
+        assert_eq!(entries[0].current.path, PathBuf::from("2021/07/01.html"));
+        assert!(entries[0].previous.is_none());
+        assert!(entries[0].next.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn plan_activities_pages_links_prev_next() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().to_path_buf();
+        let conn = seed_conn(&[("a", "2021-07-01T00:53:18Z"), ("b", "2021-07-02T12:00:00Z")]);
+
+        let entries = plan_activities_pages(&build, &Activities::new(&conn))?;
+
+        assert_eq!(entries.len(), 2);
+        // Days are ascending; each earlier day links forward, each later day back.
+        assert_eq!(entries[0].current.date, "2021/07/01");
+        assert!(entries[0].previous.is_none());
+        assert_eq!(entries[0].next.as_ref().unwrap().date, "2021/07/02");
+        assert_eq!(entries[1].current.date, "2021/07/02");
+        assert_eq!(entries[1].previous.as_ref().unwrap().date, "2021/07/01");
+        assert!(entries[1].next.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn generate_index_json_round_trips() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().to_path_buf();
+        let conn = seed_conn(&[("a", "2021-07-01T00:53:18Z")]);
+        let entries = plan_activities_pages(&build, &Activities::new(&conn))?;
+
+        generate_index_json(&build, &entries)?;
+
+        let written = fs::read_to_string(build.join("index.json"))?;
+        let parsed: Vec<contexts::IndexDayContext> = serde_json::from_str(&written)?;
+        assert_eq!(parsed, entries);
+        Ok(())
+    }
+
+    #[test]
+    fn setup_build_path_creates_and_cleans() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().join("build");
+
+        setup_build_path(&build, false)?;
+        assert!(build.is_dir());
+
+        let marker = build.join("marker.txt");
+        fs::write(&marker, b"x")?;
+        setup_build_path(&build, true)?; // clean wipes the dir, then recreates it
+        assert!(build.is_dir());
+        assert!(!marker.exists(), "clean should have removed prior contents");
+
+        // clean on a nonexistent path tolerates NotFound and recreates it
+        let fresh = dir.path().join("never-existed");
+        setup_build_path(&fresh, true)?;
+        assert!(fresh.is_dir());
+        Ok(())
+    }
+}
