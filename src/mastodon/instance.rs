@@ -1,4 +1,4 @@
-use crate::config;
+use crate::config::AppConfig;
 
 use anyhow::{anyhow, Result};
 
@@ -31,15 +31,15 @@ impl InstanceConfig {
     }
 }
 
-fn build_instance_config_path(instance: &String) -> Result<PathBuf> {
-    let config = config::config()?;
-    let data_path = config.data_path;
+fn build_instance_config_path(config: &AppConfig, instance: &String) -> PathBuf {
     // todo: hash the instance domain string rather than using it verbatim?
-    Ok(data_path.join(format!("config-instance-{instance}.toml")))
+    config
+        .data_path
+        .join(format!("config-instance-{instance}.toml"))
 }
 
-pub fn load_instance_config(instance: &String) -> Result<InstanceConfig> {
-    let config_path = build_instance_config_path(instance)?;
+pub fn load_instance_config(config: &AppConfig, instance: &String) -> Result<InstanceConfig> {
+    let config_path = build_instance_config_path(config, instance);
     trace!(
         "Loading {} instance config file from {:?}",
         instance,
@@ -53,8 +53,12 @@ pub fn load_instance_config(instance: &String) -> Result<InstanceConfig> {
     }
 }
 
-pub fn save_instance_config(instance: &String, instance_config: &InstanceConfig) -> Result<()> {
-    let config_path = build_instance_config_path(instance)?;
+pub fn save_instance_config(
+    config: &AppConfig,
+    instance: &String,
+    instance_config: &InstanceConfig,
+) -> Result<()> {
+    let config_path = build_instance_config_path(config, instance);
     trace!(
         "Saving {} instance config file to {:?}",
         instance,

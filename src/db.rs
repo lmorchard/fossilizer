@@ -8,7 +8,7 @@ use std::path::Path;
 pub mod activities;
 pub mod actors;
 
-use crate::config;
+use crate::config::AppConfig;
 
 lazy_static! {
     // TODO: iterate through directory using rust_embed?
@@ -26,9 +26,7 @@ lazy_static! {
     ]);
 }
 
-pub fn conn() -> Result<Connection> {
-    let config = config::config()?;
-
+pub fn conn(config: &AppConfig) -> Result<Connection> {
     let database_path = config.database_path();
     let database_parent_path = Path::new(&database_path)
         .parent()
@@ -45,9 +43,7 @@ pub fn conn() -> Result<Connection> {
     Ok(conn)
 }
 
-pub fn upgrade() -> Result<()> {
-    let config = config::config()?;
-
+pub fn upgrade(config: &AppConfig) -> Result<()> {
     let mut conn = Connection::open(config.database_path())?;
     MIGRATIONS.to_latest(&mut conn)?;
     Ok(())

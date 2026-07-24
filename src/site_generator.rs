@@ -1,7 +1,7 @@
-use crate::config::DEFAULT_CONFIG;
+use crate::config::{AppConfig, DEFAULT_CONFIG};
 use crate::templates::contexts;
 use crate::themes::{copy_embedded_themes, copy_embedded_web_assets};
-use crate::{activitystreams, config, db, templates, util};
+use crate::{activitystreams, db, templates, util};
 use anyhow::{Context, Result};
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -23,8 +23,7 @@ pub fn setup_build_path(build_path: &PathBuf, clean: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn setup_data_path(clean: bool) -> Result<()> {
-    let config = config::config()?;
+pub fn setup_data_path(config: &AppConfig, clean: bool) -> Result<()> {
     let data_path = &config.data_path;
 
     if clean {
@@ -40,9 +39,7 @@ pub fn setup_data_path(clean: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn unpack_customizable_resources() -> Result<()> {
-    let config = config::config()?;
-
+pub fn unpack_customizable_resources(config: &AppConfig) -> Result<()> {
     let mut config_outfile = util::open_outfile_with_parent_dir(&config.config_path())?;
     config_outfile.write_all(DEFAULT_CONFIG.as_bytes())?;
 
@@ -51,9 +48,7 @@ pub fn unpack_customizable_resources() -> Result<()> {
     Ok(())
 }
 
-pub fn copy_web_assets(build_path: &PathBuf) -> Result<()> {
-    let config = config::config()?;
-
+pub fn copy_web_assets(config: &AppConfig, build_path: &PathBuf) -> Result<()> {
     let web_assets_path = config.web_assets_path();
     if web_assets_path.is_dir() {
         let mut web_assets_contents = Vec::new();
@@ -124,26 +119,27 @@ pub fn plan_activities_pages(
 }
 
 pub fn generate_activities_pages(
+    config: &AppConfig,
     build_path: &PathBuf,
     tera: &Tera,
     actors: &HashMap<String, activitystreams::Actor>,
     day_entries: &Vec<contexts::IndexDayContext>,
 ) -> Result<()> {
     info!("Generating {} per-day pages", day_entries.len());
-    day_entries
-        .par_iter()
-        .for_each(|day_entry| generate_activity_page(build_path, tera, actors, day_entry).unwrap());
+    day_entries.par_iter().for_each(|day_entry| {
+        generate_activity_page(config, build_path, tera, actors, day_entry).unwrap();
+    });
     Ok(())
 }
 
 pub fn generate_activity_page(
+    config: &AppConfig,
     build_path: &PathBuf,
     tera: &Tera,
     actors: &HashMap<String, activitystreams::Actor>,
     day_entry: &contexts::IndexDayContext,
 ) -> Result<()> {
-    // let tera = templates::init()?;
-    let db_conn = db::conn()?;
+    let db_conn = db::conn(config)?;
     let db_activities = db::activities::Activities::new(&db_conn);
 
     let day = &day_entry.current.date;

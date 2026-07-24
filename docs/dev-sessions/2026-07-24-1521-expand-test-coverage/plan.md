@@ -289,13 +289,15 @@ Thread `&AppConfig` through every library function that reads the global; CLI co
 - `src/cli/mastodon/fetch.rs:33` — has `config` (`:29`); `db::conn(&config)`.
 
 **Verification — automated:**
-- [ ] `cargo build --locked` compiles (compiler confirms every call site updated)
-- [ ] `make test` passes (all Phase 1-4 tests + `tests/exit_code.rs` unchanged and green)
-- [ ] `make check` passes (no new clippy warnings from added params)
+- [x] `cargo build --locked` compiles (compiler confirmed every call site updated)
+- [x] `make test` passes (35, all Phase 1-4 tests + `tests/exit_code.rs` unchanged and green)
+- [x] `make check` passes (fixed one resulting clippy `unnecessary_wraps`: `build_instance_config_path` became infallible)
 
 **Verification — manual:**
-- [ ] `grep -rn "config::config()" src/` shows call sites ONLY in `src/cli/*` and `src/app.rs` — no library module (db/templates/site_generator/mastodon/instance) reads the global.
-- [ ] Run a real `build` against a scratch data dir; output identical to a pre-refactor build (spot-check `index.json` + one day page).
+- [x] `grep -rn "config::config()" src/` shows call sites ONLY in `src/cli/*` — no library module reads the global. (`app.rs` uses `config::init`/`config::get`, not `config()`.)
+- [x] Real `init` → `import` (tar.gz fixture) → `build` against a scratch dir produced `index.html`/`index.json`/web assets + per-day pages; `index.json` shows `2016/11/01` ×7 (matches importer test).
+
+**Extra deviation:** removing the `config::config()?` from `build_instance_config_path` made it infallible, so it now returns `PathBuf` (not `Result<PathBuf>`) and its two callers drop the `?`.
 
 ---
 

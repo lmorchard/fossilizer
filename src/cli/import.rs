@@ -26,7 +26,7 @@ pub async fn command(args: &ImportArgs) -> Result<()> {
         let media_path = config.media_path();
         fs::create_dir_all(&media_path)?;
 
-        let conn = db::conn()?;
+        let conn = db::conn(&config)?;
 
         let mut importer = mastodon::importer::Importer::new(conn, media_path, skip_media);
         let filename: PathBuf = filename.into();
