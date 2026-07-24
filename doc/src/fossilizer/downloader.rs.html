@@ -121,10 +121,10 @@
 <a href=#121 id=121 data-nosnippet>121</a>                    </span><span class="kw">_ </span>= workers.join_next(), <span class="kw">if </span>!workers.is_empty() =&gt; {
 <a href=#122 id=122 data-nosnippet>122</a>                        <span class="macro">trace!</span>(<span class="string">"Worker done - workers.len() = {}"</span>, workers.len());
 <a href=#123 id=123 data-nosnippet>123</a>                    }
-<a href=#124 id=124 data-nosnippet>124</a>                    <span class="kw">_ </span>= new_task_notify.notified() =&gt; {
+<a href=#124 id=124 data-nosnippet>124</a>                    () = new_task_notify.notified() =&gt; {
 <a href=#125 id=125 data-nosnippet>125</a>                        <span class="macro">trace!</span>(<span class="string">"New task queued"</span>);
 <a href=#126 id=126 data-nosnippet>126</a>                    }
-<a href=#127 id=127 data-nosnippet>127</a>                    <span class="kw">_ </span>= queue_closed.notified() =&gt; {
+<a href=#127 id=127 data-nosnippet>127</a>                    () = queue_closed.notified() =&gt; {
 <a href=#128 id=128 data-nosnippet>128</a>                        <span class="macro">trace!</span>(<span class="string">"Queue closed"</span>);
 <a href=#129 id=129 data-nosnippet>129</a>                        should_exit_when_empty = <span class="bool-val">true</span>;
 <a href=#130 id=130 data-nosnippet>130</a>                    }

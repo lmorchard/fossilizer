@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["copy_embedded_assets","open_outfile_with_parent_dir"]};
