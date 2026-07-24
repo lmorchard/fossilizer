@@ -153,8 +153,11 @@ mod tests {
         dir
     }
 
-    // Symlink semantics: on Windows, ensure_build_media uses the copy fallback
-    // and runner symlink support is unreliable, so gate these to Unix.
+    // These assert Unix symlink semantics. ensure_build_media attempts a
+    // symlink first and only copies if that fails, so symlinks *can* work on
+    // Windows with privileges — but the GitHub Windows runner's symlink support
+    // is unreliable (one of these hit "Access is denied"). Gate to Unix for
+    // deterministic CI; the copy-fallback path is covered by production code.
     #[cfg(unix)]
     #[test]
     fn creates_symlink_when_build_media_absent() {

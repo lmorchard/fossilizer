@@ -19,12 +19,14 @@ fn exits_nonzero_when_command_fails() {
 
     let status = match result {
         Ok(status) => status,
-        // ENOEXEC (raw OS error 8): the target binary can't be exec'd on this
-        // host. This happens on cross-compiled targets run under an explicit
-        // qemu wrapper, where a nested exec of the target binary isn't routed
-        // through the emulator. Nothing to assert about exit codes there, so
-        // skip rather than fail. On native builds the binary always execs, so
-        // this branch never masks a real failure.
+        // ENOEXEC (Unix raw OS error 8): the target binary can't be exec'd on
+        // this host. This happens on cross-compiled targets run under an
+        // explicit qemu wrapper, where a nested exec of the target binary isn't
+        // routed through the emulator. Nothing to assert about exit codes there,
+        // so skip rather than fail. Gated to Unix because error code 8 means
+        // something else on Windows (and Windows builds are native, so they
+        // always exec) — we must not mask a real Windows execution failure.
+        #[cfg(unix)]
         Err(e) if e.raw_os_error() == Some(8) => {
             eprintln!("skipping: cannot exec the (cross-compiled) fossilizer binary: {e}");
             return;
