@@ -390,7 +390,16 @@ mod tests {
 
         let page = build.join("2021/07/01.html");
         assert!(page.exists(), "per-day page should be generated");
-        assert!(!fs::read_to_string(page)?.trim().is_empty());
+        let html = fs::read_to_string(page)?;
+        assert!(
+            html.to_lowercase().contains("<html"),
+            "should render a full HTML document"
+        );
+        // The day template renders `day.current.date`, so the page must carry it.
+        assert!(
+            html.contains("2021/07/01"),
+            "rendered page should show the day"
+        );
         Ok(())
     }
 
