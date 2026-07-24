@@ -41,8 +41,11 @@ pub async fn command(args: &BuildArgs) -> Result<(), Box<dyn Error>> {
     let config = config::config()?;
     debug!("Using theme {:?}", config.theme);
 
+    // Relocate any legacy build/media into the media store BEFORE the
+    // (possibly --clean) build-path reset, so a clean never wipes media that
+    // hasn't been migrated yet.
+    media::migrate_legacy_media(&config.build_path, &config.media_path())?;
     site_generator::setup_build_path(&config.build_path, &clean)?;
-    media::ensure_build_media(&config.build_path, &config.media_path())?;
 
     if !skip_assets {
         site_generator::copy_web_assets(&config.build_path)?;
