@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["ensure_build_media"]};
+window.SIDEBAR_ITEMS = {"fn":["migrate_legacy_media"]};
