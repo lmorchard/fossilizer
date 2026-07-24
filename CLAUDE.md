@@ -24,6 +24,11 @@ Always run `make check` and `make test` after changes; CI enforces both.
 
 `.github/workflows/ci.yml`: the **full cross-build matrix runs only on push to `main`/tags, not on PRs** (`if: github.event_name != 'pull_request'`). PRs get only `lint` + a single `x86_64-musl` quick-test. **A green PR is not full validation** — macOS/Windows/aarch64 are checked post-merge. For platform-sensitive changes (deps/TLS, filesystem/symlinks, subprocess spawning), watch the matrix run on `main` after merging (`gh run list --branch main`). The build/test jobs are gated `needs: lint`.
 
+## Integrating changes
+
+- **Always integrate through a Pull Request.** Never merge a feature branch into `main` locally, and never commit directly to `main` — every change (code, docs, config) lands via a PR that Les reviews and merges.
+- When finishing a branch, the default action is "push and open a PR," not a local merge.
+
 ## Dev sessions
 
 Session artifacts live in `docs/dev-sessions/<timestamp>-<slug>/` (`spec.md`, `plan.md`, `research.md`, `notes.md`); the `notes.md` files record decisions and deferrals worth reading before related work.
