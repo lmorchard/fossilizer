@@ -317,4 +317,113 @@ mod tests {
         assert!(fresh.is_dir());
         Ok(())
     }
+
+    // --- Phase 6: config-dependent paths, unblocked by #55 injection ---
+
+    const ACTOR: &str = include_str!("./resources/test/actor.json");
+    // The activity fixture's `actor` field; the page renderer looks the actor
+    // up in the passed-in map by this id.
+    const ACTIVITY_ACTOR_ID: &str = "https://hackers.town/users/lmorchard";
+
+    /// A config pointing at temp dirs with the embedded "default" theme. With no
+    /// on-disk `themes/default/templates` dir, `templates::init` falls back to
+    /// the embedded templates (and `copy_web_assets` to embedded web assets).
+    fn test_config(data: &Path, build: &Path) -> AppConfig {
+        AppConfig {
+            theme: "default".into(),
+            data_path: data.to_path_buf(),
+            build_path: build.to_path_buf(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn generate_index_page_renders_html() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().join("build");
+        let config = test_config(&dir.path().join("data"), &build);
+        let tera = templates::init(&config)?;
+        let conn = seed_conn(&[("a", "2021-07-01T00:53:18Z")]);
+        let entries = plan_activities_pages(&build, &Activities::new(&conn))?;
+
+        generate_index_page(&build, &entries, &tera)?;
+
+        let html = fs::read_to_string(build.join("index.html"))?;
+        assert!(
+            !html.trim().is_empty(),
+            "index.html should render non-empty"
+        );
+        assert!(
+            html.to_lowercase().contains("<html"),
+            "should render an HTML document"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn generate_activity_page_renders_day() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().join("build");
+        let data = dir.path().join("data");
+        fs::create_dir_all(&data)?;
+        let config = test_config(&data, &build);
+
+        // generate_activity_page opens its OWN db::conn(&config), so the fixture
+        // must be committed to the on-disk DB at config.database_path() first.
+        {
+            let conn = db::open_migrated_file(&config.database_path())?;
+            let mut activity: serde_json::Value = serde_json::from_str(ACTIVITY)?;
+            activity["id"] = serde_json::json!("https://example.test/act/day");
+            Activities::new(&conn).import_activity(&activity)?;
+            let mut actor: serde_json::Value = serde_json::from_str(ACTOR)?;
+            actor["id"] = serde_json::json!(ACTIVITY_ACTOR_ID);
+            db::actors::Actors::new(&conn).import_actor(&actor)?;
+        }
+
+        let conn = db::open_migrated_file(&config.database_path())?;
+        let actors = db::actors::Actors::new(&conn).get_actors_by_id()?;
+        let entries = plan_activities_pages(&build, &Activities::new(&conn))?;
+        drop(conn);
+
+        let tera = templates::init(&config)?;
+        generate_activities_pages(&config, &build, &tera, &actors, &entries)?;
+
+        let page = build.join("2021/07/01.html");
+        assert!(page.exists(), "per-day page should be generated");
+        assert!(!fs::read_to_string(page)?.trim().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn copy_web_assets_uses_embedded_when_no_theme_dir() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().join("build");
+        let config = test_config(&dir.path().join("data"), &build);
+        fs::create_dir_all(&build)?;
+
+        copy_web_assets(&config, &build)?;
+
+        assert!(
+            fs::read_dir(&build)?.count() > 0,
+            "embedded web assets should be copied into the build dir"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn setup_data_path_creates_and_cleans() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let data = dir.path().join("data");
+        let config = test_config(&data, &dir.path().join("build"));
+
+        setup_data_path(&config, false)?;
+        assert!(data.is_dir());
+
+        let marker = data.join("marker.txt");
+        fs::write(&marker, b"x")?;
+        setup_data_path(&config, true)?;
+        assert!(data.is_dir());
+        assert!(!marker.exists(), "clean should have removed prior contents");
+        Ok(())
+    }
 }

@@ -105,3 +105,54 @@ pub async fn register_client_app(
         Err(anyhow!("failed to register app: {status} - {body}"))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config(data: &std::path::Path) -> AppConfig {
+        AppConfig {
+            data_path: data.to_path_buf(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn save_then_load_round_trips() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = test_config(dir.path());
+        let host = "example.social".to_string();
+
+        let mut original = InstanceConfig::new(&host);
+        original.client_id = Some("client-id".into());
+        original.client_secret = Some("client-secret".into());
+        original.vapid_key = Some("vapid".into());
+        original.access_token = Some("token".into());
+        original.created_at = Some(1234);
+
+        save_instance_config(&config, &host, &original)?;
+        let loaded = load_instance_config(&config, &host)?;
+
+        // InstanceConfig isn't PartialEq, so compare field-by-field.
+        assert_eq!(loaded.host, original.host);
+        assert_eq!(loaded.client_id, original.client_id);
+        assert_eq!(loaded.client_secret, original.client_secret);
+        assert_eq!(loaded.vapid_key, original.vapid_key);
+        assert_eq!(loaded.access_token, original.access_token);
+        assert_eq!(loaded.created_at, original.created_at);
+        Ok(())
+    }
+
+    #[test]
+    fn load_missing_returns_new_default() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = test_config(dir.path());
+
+        let loaded = load_instance_config(&config, &"absent.example".to_string())?;
+
+        assert_eq!(loaded.host, "absent.example");
+        assert!(loaded.client_id.is_none());
+        assert!(loaded.access_token.is_none());
+        Ok(())
+    }
+}

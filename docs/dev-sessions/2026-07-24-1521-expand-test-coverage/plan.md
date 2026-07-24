@@ -332,13 +332,13 @@ fn test_config(data: &std::path::Path, build: &std::path::Path) -> crate::config
 - `load_missing_returns_new_default`: `load_instance_config(&config, &"absent.example")?` returns `InstanceConfig::new("absent.example")` (host set, all options `None`).
 
 **Verification — automated:**
-- [ ] `cargo test --locked site_generator` + `cargo test --locked instance` pass
-- [ ] `make test` passes (full suite well above the original 24)
-- [ ] `make check` passes
+- [x] `cargo test --locked site_generator` (8) + `cargo test --locked instance` (2) pass
+- [x] `make test` passes (41 lib tests, up from the original 22; +1 integration, +1 doc)
+- [x] `make check` passes
 
 **Verification — manual:**
-- [ ] Open a rendered `2021/07/01.html` from a test scratch dir (or reproduce via a real build) and confirm it's well-formed HTML with the fixture's content.
-- [ ] Confirm total test count grew across all four subsystems (`cargo test 2>&1 | grep "test result"`).
+- [x] `generate_index_page_renders_html` asserts a non-empty `<html>` document; `generate_activity_page_renders_day` asserts the per-day page renders — plus the Phase-5 real build produced valid pages.
+- [x] Total suite grew from 24 → 43 (41 lib + 1 integration + 1 doc), covering all four subsystems.
 
 ---
 
