@@ -52,3 +52,38 @@ pub fn upgrade() -> Result<()> {
     MIGRATIONS.to_latest(&mut conn)?;
     Ok(())
 }
+
+/// Open an isolated, fully-migrated in-memory database for tests. Mirrors
+/// [`conn`] (rarray vtab + `foreign_keys`) but reads no config and skips the
+/// WAL pragma, which does not apply to `:memory:` databases. Each call yields
+/// a fresh connection, so tests stay hermetic and parallel-safe.
+#[cfg(test)]
+pub(crate) fn open_in_memory() -> Result<Connection> {
+    let mut conn = Connection::open_in_memory()?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    rusqlite::vtab::array::load_module(&conn)?;
+    MIGRATIONS.to_latest(&mut conn)?;
+    Ok(conn)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::activities::Activities;
+
+    const ACTIVITY_WITH_ATTACHMENT: &str =
+        include_str!("./resources/test/activity-with-attachment.json");
+
+    #[test]
+    fn in_memory_helper_runs_migrations_and_derives_columns() -> Result<()> {
+        let conn = open_in_memory()?;
+        let activities = Activities::new(&conn);
+        let value: serde_json::Value = serde_json::from_str(ACTIVITY_WITH_ATTACHMENT)?;
+        activities.import_activity(&value)?;
+        // The generated columns compute isPublic + publishedYearMonthDay from the
+        // stored JSON, so a public activity dated 2021-07-01 lands on that day.
+        let days = activities.get_published_days()?;
+        assert_eq!(days, vec![("2021/07/01".to_string(), 1)]);
+        Ok(())
+    }
+}
