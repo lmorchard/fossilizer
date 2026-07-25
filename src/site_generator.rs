@@ -146,9 +146,9 @@ pub fn generate_activity_page(
 
     let items: Vec<activitystreams::Activity> = db_activities
         .get_activities_for_day(day)?
-        .iter()
-        .filter(|activity| activity.is_public())
-        .filter_map(|activity| {
+        .into_iter()
+        .filter(activitystreams::Activity::is_public)
+        .filter_map(|mut activity| {
             // Skip (rather than panic on) activities whose actor can't be
             // resolved — the DB can legitimately lack an actor an activity
             // references (see get_actors, which skips un-parseable rows).
@@ -160,7 +160,6 @@ pub fn generate_activity_page(
                 warn!("skipping activity on {day}: actor {actor_id:?} not found");
                 return None;
             };
-            let mut activity = activity.clone();
             activity.actor = activitystreams::IdOrObject::Object(actor.clone());
             Some(activity)
         })
