@@ -126,10 +126,9 @@ pub fn generate_activities_pages(
     day_entries: &Vec<contexts::IndexDayContext>,
 ) -> Result<()> {
     info!("Generating {} per-day pages", day_entries.len());
-    day_entries.par_iter().for_each(|day_entry| {
-        generate_activity_page(config, build_path, tera, actors, day_entry).unwrap();
-    });
-    Ok(())
+    day_entries.par_iter().try_for_each(|day_entry| {
+        generate_activity_page(config, build_path, tera, actors, day_entry)
+    })
 }
 
 pub fn generate_activity_page(
@@ -148,19 +147,22 @@ pub fn generate_activity_page(
     let items: Vec<activitystreams::Activity> = db_activities
         .get_activities_for_day(day)?
         .iter()
-        .map(|activity| {
-            let actor_id: &String = activity.actor.id().unwrap();
-            let actor: &activitystreams::Actor = actors.get(actor_id).unwrap();
-            (activity, actor)
-        })
-        .filter(|(activity, _actor)| {
-            // todo: any actor-related filtering needed here?
-            activity.is_public()
-        })
-        .map(|(activity, actor)| {
+        .filter(|activity| activity.is_public())
+        .filter_map(|activity| {
+            // Skip (rather than panic on) activities whose actor can't be
+            // resolved — the DB can legitimately lack an actor an activity
+            // references (see get_actors, which skips un-parseable rows).
+            let Some(actor_id) = activity.actor.id() else {
+                warn!("skipping activity with no actor id on {day}");
+                return None;
+            };
+            let Some(actor) = actors.get(actor_id) else {
+                warn!("skipping activity on {day}: actor {actor_id:?} not found");
+                return None;
+            };
             let mut activity = activity.clone();
             activity.actor = activitystreams::IdOrObject::Object(actor.clone());
-            activity
+            Some(activity)
         })
         .collect();
 
@@ -433,6 +435,40 @@ mod tests {
         setup_data_path(&config, true)?;
         assert!(data.is_dir());
         assert!(!marker.exists(), "clean should have removed prior contents");
+        Ok(())
+    }
+
+    #[test]
+    fn generate_activities_pages_skips_activity_with_missing_actor() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().join("build");
+        let data = dir.path().join("data");
+        fs::create_dir_all(&data)?;
+        let config = test_config(&data, &build);
+
+        {
+            let conn = db::open_migrated_file(&config.database_path())?;
+            let mut activity: serde_json::Value = serde_json::from_str(ACTIVITY)?;
+            activity["id"] = serde_json::json!("https://example.test/act/orphan");
+            Activities::new(&conn).import_activity(&activity)?;
+            // Intentionally do NOT import the actor, so it can't be resolved.
+        }
+
+        let conn = db::open_migrated_file(&config.database_path())?;
+        let actors = db::actors::Actors::new(&conn).get_actors_by_id()?; // empty
+        let entries = plan_activities_pages(&build, &Activities::new(&conn))?;
+        drop(conn);
+        let tera = templates::init(&config)?;
+
+        // Must not panic: the orphaned activity is skipped, the page still renders.
+        generate_activities_pages(&config, &build, &tera, &actors, &entries)?;
+
+        let page = build.join("2021/07/01.html");
+        assert!(
+            page.exists(),
+            "day page should render with the orphan skipped"
+        );
+        assert!(fs::read_to_string(page)?.to_lowercase().contains("<html"));
         Ok(())
     }
 }
