@@ -1,6 +1,6 @@
 use crate::config::AppConfig;
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -31,15 +31,21 @@ impl InstanceConfig {
     }
 }
 
-fn build_instance_config_path(config: &AppConfig, instance: &String) -> PathBuf {
+fn build_instance_config_path(config: &AppConfig, instance: &String) -> Result<PathBuf> {
+    // The instance name is embedded verbatim in the filename, so reject any
+    // separators or traversal that could escape data_path or yield an invalid
+    // filename. Real Mastodon hostnames never contain these.
     // todo: hash the instance domain string rather than using it verbatim?
-    config
+    if instance.contains(['/', '\\']) || instance.contains("..") {
+        bail!("invalid instance name (path traversal): {instance:?}");
+    }
+    Ok(config
         .data_path
-        .join(format!("config-instance-{instance}.toml"))
+        .join(format!("config-instance-{instance}.toml")))
 }
 
 pub fn load_instance_config(config: &AppConfig, instance: &String) -> Result<InstanceConfig> {
-    let config_path = build_instance_config_path(config, instance);
+    let config_path = build_instance_config_path(config, instance)?;
     trace!(
         "Loading {} instance config file from {:?}",
         instance,
@@ -58,7 +64,7 @@ pub fn save_instance_config(
     instance: &String,
     instance_config: &InstanceConfig,
 ) -> Result<()> {
-    let config_path = build_instance_config_path(config, instance);
+    let config_path = build_instance_config_path(config, instance)?;
     trace!(
         "Saving {} instance config file to {:?}",
         instance,
@@ -154,5 +160,18 @@ mod tests {
         assert!(loaded.client_id.is_none());
         assert!(loaded.access_token.is_none());
         Ok(())
+    }
+
+    #[test]
+    fn rejects_instance_name_with_path_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = test_config(dir.path());
+        for evil in ["../evil", "a/b", "..\\evil", ".."] {
+            let err = load_instance_config(&config, &evil.to_string()).unwrap_err();
+            assert!(
+                err.to_string().contains("path traversal"),
+                "expected {evil:?} to be rejected, got: {err}"
+            );
+        }
     }
 }
