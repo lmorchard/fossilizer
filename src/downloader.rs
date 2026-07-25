@@ -1,4 +1,4 @@
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs;
@@ -87,6 +87,7 @@ impl Downloader {
 
         tokio::spawn(async move {
             let mut should_exit_when_empty = false;
+            let mut failed = 0usize;
             let mut workers = JoinSet::new();
             loop {
                 // Check whether it's time to bail out when all known work is done
@@ -118,8 +119,23 @@ impl Downloader {
                 // Wait for something important to happen...
                 tokio::select! {
                     // todo: report progress via some channel
-                    _ = workers.join_next(), if !workers.is_empty() => {
-                        trace!("Worker done - workers.len() = {}", workers.len());
+                    joined = workers.join_next(), if !workers.is_empty() => {
+                        match joined {
+                            Some(Ok(Ok(_task))) => {
+                                trace!("Worker done - workers.len() = {}", workers.len());
+                            }
+                            // A task returned an error: record it, keep draining
+                            // the rest of the queue, and surface it after exit.
+                            Some(Ok(Err(e))) => {
+                                warn!("download task failed: {e:#}");
+                                failed += 1;
+                            }
+                            Some(Err(join_err)) => {
+                                warn!("download worker panicked: {join_err}");
+                                failed += 1;
+                            }
+                            None => {}
+                        }
                     }
                     () = new_task_notify.notified() => {
                         trace!("New task queued");
@@ -129,6 +145,9 @@ impl Downloader {
                         should_exit_when_empty = true;
                     }
                 }
+            }
+            if failed > 0 {
+                bail!("{failed} download task(s) failed");
             }
             anyhow::Ok(())
         })
@@ -204,6 +223,58 @@ mod tests {
 
         fs::remove_dir_all(base_path)?;
 
+        Ok(())
+    }
+
+    #[test(tokio::test)]
+    async fn execute_errors_on_non_2xx() -> Result<()> {
+        let mut server = mockito::Server::new();
+        let m = server.mock("GET", "/nope").with_status(500).create();
+        let dir = tempfile::tempdir()?;
+        let task = DownloadTask {
+            url: Url::parse(&server.url())?.join("/nope")?,
+            destination: dir.path().join("out.txt"),
+        };
+        assert!(task.execute().await.is_err());
+        m.assert();
+        Ok(())
+    }
+
+    #[test(tokio::test)]
+    async fn execute_errors_when_destination_unwritable() -> Result<()> {
+        let mut server = mockito::Server::new();
+        let _m = server
+            .mock("GET", "/ok")
+            .with_status(200)
+            .with_body("data")
+            .create();
+        // The destination's parent is a FILE, so create_dir_all must fail.
+        let dir = tempfile::tempdir()?;
+        let blocker = dir.path().join("blocker");
+        std::fs::write(&blocker, b"x")?;
+        let task = DownloadTask {
+            url: Url::parse(&server.url())?.join("/ok")?,
+            destination: blocker.join("child/out.txt"),
+        };
+        assert!(task.execute().await.is_err());
+        Ok(())
+    }
+
+    #[test(tokio::test)]
+    async fn run_surfaces_task_failure() -> Result<()> {
+        let mut server = mockito::Server::new();
+        let m = server.mock("GET", "/fail").with_status(404).create();
+        let dir = tempfile::tempdir()?;
+        let downloader = Downloader::default();
+        let consumer = downloader.run();
+        downloader.queue(DownloadTask {
+            url: Url::parse(&server.url())?.join("/fail")?,
+            destination: dir.path().join("f.txt"),
+        })?;
+        downloader.close()?;
+        let result = consumer.await?; // JoinHandle -> anyhow::Result<()>
+        assert!(result.is_err(), "run() should surface the failed download");
+        m.assert();
         Ok(())
     }
 

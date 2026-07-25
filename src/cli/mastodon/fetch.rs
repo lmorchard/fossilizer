@@ -30,7 +30,7 @@ pub async fn command(
     let media_path = config.media_path();
 
     let mut fetcher = Fetcher::new(
-        db::conn()?,
+        db::conn(&config)?,
         parent_args.instance.clone(),
         instance_config.clone(),
         media_path.clone(),

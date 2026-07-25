@@ -1,6 +1,6 @@
-use crate::config;
+use crate::config::AppConfig;
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -31,15 +31,21 @@ impl InstanceConfig {
     }
 }
 
-fn build_instance_config_path(instance: &String) -> Result<PathBuf> {
-    let config = config::config()?;
-    let data_path = config.data_path;
+fn build_instance_config_path(config: &AppConfig, instance: &String) -> Result<PathBuf> {
+    // The instance name is embedded verbatim in the filename, so reject any
+    // separators or traversal that could escape data_path or yield an invalid
+    // filename. Real Mastodon hostnames never contain these.
     // todo: hash the instance domain string rather than using it verbatim?
-    Ok(data_path.join(format!("config-instance-{instance}.toml")))
+    if instance.contains(['/', '\\']) || instance.contains("..") {
+        bail!("invalid instance name (path traversal): {instance:?}");
+    }
+    Ok(config
+        .data_path
+        .join(format!("config-instance-{instance}.toml")))
 }
 
-pub fn load_instance_config(instance: &String) -> Result<InstanceConfig> {
-    let config_path = build_instance_config_path(instance)?;
+pub fn load_instance_config(config: &AppConfig, instance: &String) -> Result<InstanceConfig> {
+    let config_path = build_instance_config_path(config, instance)?;
     trace!(
         "Loading {} instance config file from {:?}",
         instance,
@@ -53,8 +59,12 @@ pub fn load_instance_config(instance: &String) -> Result<InstanceConfig> {
     }
 }
 
-pub fn save_instance_config(instance: &String, instance_config: &InstanceConfig) -> Result<()> {
-    let config_path = build_instance_config_path(instance)?;
+pub fn save_instance_config(
+    config: &AppConfig,
+    instance: &String,
+    instance_config: &InstanceConfig,
+) -> Result<()> {
+    let config_path = build_instance_config_path(config, instance)?;
     trace!(
         "Saving {} instance config file to {:?}",
         instance,
@@ -99,5 +109,69 @@ pub async fn register_client_app(
         let status = res.status();
         let body = res.text().await.unwrap_or_default();
         Err(anyhow!("failed to register app: {status} - {body}"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config(data: &std::path::Path) -> AppConfig {
+        AppConfig {
+            data_path: data.to_path_buf(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn save_then_load_round_trips() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = test_config(dir.path());
+        let host = "example.social".to_string();
+
+        let mut original = InstanceConfig::new(&host);
+        original.client_id = Some("client-id".into());
+        original.client_secret = Some("client-secret".into());
+        original.vapid_key = Some("vapid".into());
+        original.access_token = Some("token".into());
+        original.created_at = Some(1234);
+
+        save_instance_config(&config, &host, &original)?;
+        let loaded = load_instance_config(&config, &host)?;
+
+        // InstanceConfig isn't PartialEq, so compare field-by-field.
+        assert_eq!(loaded.host, original.host);
+        assert_eq!(loaded.client_id, original.client_id);
+        assert_eq!(loaded.client_secret, original.client_secret);
+        assert_eq!(loaded.vapid_key, original.vapid_key);
+        assert_eq!(loaded.access_token, original.access_token);
+        assert_eq!(loaded.created_at, original.created_at);
+        Ok(())
+    }
+
+    #[test]
+    fn load_missing_returns_new_default() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = test_config(dir.path());
+
+        let loaded = load_instance_config(&config, &"absent.example".to_string())?;
+
+        assert_eq!(loaded.host, "absent.example");
+        assert!(loaded.client_id.is_none());
+        assert!(loaded.access_token.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_instance_name_with_path_traversal() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = test_config(dir.path());
+        for evil in ["../evil", "a/b", "..\\evil", ".."] {
+            let err = load_instance_config(&config, &evil.to_string()).unwrap_err();
+            assert!(
+                err.to_string().contains("path traversal"),
+                "expected {evil:?} to be rejected, got: {err}"
+            );
+        }
     }
 }

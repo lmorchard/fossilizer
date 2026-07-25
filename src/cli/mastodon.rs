@@ -1,5 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
+use fossilizer::config;
 use fossilizer::mastodon::instance::{load_instance_config, save_instance_config};
 
 mod code;
@@ -30,8 +31,9 @@ enum Commands {
 }
 
 pub async fn command(args: &Args) -> Result<()> {
+    let config = config::config()?;
     let instance = args.instance.clone();
-    let mut instance_config = load_instance_config(&instance)?;
+    let mut instance_config = load_instance_config(&config, &instance)?;
     match &args.command {
         Commands::Link(subcommand_args) => {
             link::command(subcommand_args, args, &mut instance_config).await?;
@@ -46,6 +48,6 @@ pub async fn command(args: &Args) -> Result<()> {
             fetch::command(subcommand_args, args, &mut instance_config).await?;
         }
     }
-    save_instance_config(&instance, &instance_config)?;
+    save_instance_config(&config, &instance, &instance_config)?;
     Ok(())
 }

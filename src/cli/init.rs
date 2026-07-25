@@ -1,7 +1,7 @@
 use anyhow::Result;
 use clap::Args;
 
-use fossilizer::{db, site_generator};
+use fossilizer::{config, db, site_generator};
 
 #[derive(Debug, Args)]
 pub struct InitArgs {
@@ -14,10 +14,11 @@ pub struct InitArgs {
 }
 
 pub async fn command(args: &InitArgs) -> Result<()> {
-    site_generator::setup_data_path(args.clean)?;
-    db::upgrade()?;
+    let config = config::config()?;
+    site_generator::setup_data_path(&config, args.clean)?;
+    db::upgrade(&config)?;
     if args.customize {
-        site_generator::unpack_customizable_resources()?;
+        site_generator::unpack_customizable_resources(&config)?;
     }
     Ok(())
 }

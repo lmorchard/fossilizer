@@ -46,7 +46,7 @@ pub async fn command(args: &Args) -> Result<(), Box<dyn Error>> {
             // todo: watch for "request not signed" error here!
 
             {
-                let conn = db::conn().or(Err(anyhow!("database connection failed")))?;
+                let conn = db::conn(&config).or(Err(anyhow!("database connection failed")))?;
                 let actors = db::actors::Actors::new(&conn);
                 actors.import_actor(&actor_raw)?;
                 trace!("imported actor {:?}", actor_raw);
@@ -83,7 +83,7 @@ pub async fn command(args: &Args) -> Result<(), Box<dyn Error>> {
                     .await?;
 
                 {
-                    let conn = db::conn().or(Err(anyhow!("database connection failed")))?;
+                    let conn = db::conn(&config).or(Err(anyhow!("database connection failed")))?;
                     let activities = db::activities::Activities::new(&conn);
                     activities.import_collection(&page)?;
                 }

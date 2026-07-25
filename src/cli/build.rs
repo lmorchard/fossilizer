@@ -47,12 +47,12 @@ pub async fn command(args: &BuildArgs) -> Result<()> {
     site_generator::setup_build_path(&config.build_path, clean)?;
 
     if !skip_assets {
-        site_generator::copy_web_assets(&config.build_path)?;
+        site_generator::copy_web_assets(&config, &config.build_path)?;
     }
 
     if !skip_activities || !skip_index || !skip_index_json {
-        let tera = templates::init()?;
-        let db_conn = db::conn()?;
+        let tera = templates::init(&config)?;
+        let db_conn = db::conn(&config)?;
         let db_activities = db::activities::Activities::new(&db_conn);
         let db_actors = db::actors::Actors::new(&db_conn);
 
@@ -67,6 +67,7 @@ pub async fn command(args: &BuildArgs) -> Result<()> {
         }
         if !skip_activities {
             site_generator::generate_activities_pages(
+                &config,
                 &config.build_path,
                 &tera,
                 &actors,

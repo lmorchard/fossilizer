@@ -8,14 +8,12 @@ use std::path::PathBuf;
 use tera::Tera;
 use url::Url;
 
-use crate::config;
+use crate::config::AppConfig;
 use crate::themes::templates_source;
 
 pub mod contexts;
 
-pub fn init() -> Result<Tera> {
-    let config = config::config()?;
-
+pub fn init(config: &AppConfig) -> Result<Tera> {
     let mut tera: Tera;
     let templates_path = config.templates_path();
     if templates_path.is_dir() {
