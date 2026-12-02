@@ -13,36 +13,54 @@ window.addEventListener("DOMContentLoaded", () => {
     });
   }
 
-  // On index.html, auto-load the latest day's posts into #recent-posts
+  // On index.html, auto-load recent days' posts into #recent-posts
   const recentContainer = document.querySelector("#recent-posts");
   if (recentContainer) {
     // In DOM order, the calendar runs chronologically (2016 -> 2026),
-    // so the last day-pill in the DOM tree is the latest recorded day.
+    // so the trailing day-pills are the most recent. Take the last 5 active days.
     const allDays = Array.from(document.querySelectorAll(".day-pill"));
-    const latestDay = allDays[allDays.length - 1];
-    if (latestDay) {
+    const recentDays = allDays.slice(-5).reverse();
+    if (recentDays.length > 0) {
       const labelEl = document.querySelector("#recent-date-label");
-      const rawHref = latestDay.getAttribute("href") || "";
-      const dayDate = rawHref.replace(/\.html$/, "").replace(/^\.\//, "");
       if (labelEl) {
-        labelEl.innerHTML = `<a href="${latestDay.href}">${dayDate}</a> &middot; <a href="#timeline">Archive &darr;</a>`;
+        labelEl.innerHTML = `Past ${recentDays.length} Days &middot; <a href="#timeline">Timeline Archive &darr;</a>`;
       }
-      fetch(latestDay.href)
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.text();
-        })
-        .then((html) => {
-          const doc = new DOMParser().parseFromString(html, "text/html");
-          const stream = doc.querySelector(".posts-stream");
-          if (stream) {
-            recentContainer.innerHTML = "";
-            recentContainer.appendChild(stream);
-          }
-        })
-        .catch(() => {
-          recentContainer.innerHTML = `<p class="error">View latest posts for <a href="${latestDay.href}">${dayDate} &rarr;</a></p>`;
-        });
+
+      Promise.all(
+        recentDays.map((pill) =>
+          fetch(pill.href)
+            .then((res) => (res.ok ? res.text() : null))
+            .then((html) => {
+              if (!html) return null;
+              const doc = new DOMParser().parseFromString(html, "text/html");
+              const dateTitle =
+                doc.querySelector(".day-title")?.textContent ||
+                pill.querySelector(".day-num")?.textContent;
+              const stream = doc.querySelector(".posts-stream");
+              return { href: pill.href, date: dateTitle, stream };
+            })
+            .catch(() => null)
+        )
+      ).then((results) => {
+        recentContainer.innerHTML = "";
+        let totalLoaded = 0;
+        for (const res of results) {
+          if (!res || !res.stream) continue;
+          totalLoaded++;
+          const daySection = document.createElement("div");
+          daySection.className = "recent-day-group";
+          daySection.innerHTML = `
+            <div class="recent-day-header">
+              <h2 class="recent-day-title"><a href="${res.href}">📅 ${res.date}</a></h2>
+            </div>
+          `;
+          daySection.appendChild(res.stream);
+          recentContainer.appendChild(daySection);
+        }
+        if (totalLoaded === 0) {
+          recentContainer.innerHTML = `<p class="error">View latest posts in the <a href="#timeline">Timeline Archive &darr;</a></p>`;
+        }
+      });
     }
   }
 });

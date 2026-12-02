@@ -17,10 +17,10 @@
   <section class="recent-posts-section" data-pagefind-ignore>
     <div class="section-header">
       <span class="section-title">Recent Posts</span>
-      <span class="section-meta" id="recent-date-label">Latest Day</span>
+      <span class="section-meta" id="recent-date-label">Past Days</span>
     </div>
     <div id="recent-posts">
-      <!-- Populated via index.js from latest day page -->
+      <!-- Populated via index.js from latest day pages -->
     </div>
   </section>
 
@@ -31,8 +31,11 @@
 
   <div class="timeline-archive" data-pagefind-ignore>
     {%- for year, months in calendar -%}
-      <section class="year-card">
-        <h2 class="year-title">{{ year }}</h2>
+      <details class="year-card"{% if year == "2026" %} open{% endif %}>
+        <summary class="year-summary">
+          <h2 class="year-title">{{ year }}</h2>
+          <span class="year-marker">&#9654;</span>
+        </summary>
         <div class="month-grid">
           {%- for month, days in months -%}
             <div class="month-block">
@@ -55,7 +58,7 @@
             </div>
           {%- endfor -%}
         </div>
-      </section>
+      </details>
     {%- endfor -%}
   </div>
 {% endblock content %}

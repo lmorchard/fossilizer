@@ -393,28 +393,96 @@ nav.site-nav a:hover {
   margin-top: 1rem;
 }
 
+.recent-day-group {
+  margin-bottom: 2.25rem;
+}
+
+.recent-day-header {
+  border-bottom: 1px dashed var(--theme-border-subtle);
+  padding-bottom: 6px;
+  margin-bottom: 1.25rem;
+}
+
+.recent-day-title {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--theme-accent);
+  margin: 0;
+}
+
+.recent-day-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.recent-day-title a:hover {
+  color: var(--theme-accent-hover);
+  text-decoration: underline;
+}
+
 /* Timeline archive index: reverse chronological by year and month */
 .timeline-archive {
   display: flex;
   flex-direction: column-reverse;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
-.year-card {
+/* Collapsible year cards */
+details.year-card {
   background: var(--theme-card-bg);
   border: 1px solid var(--theme-border);
   border-radius: 6px;
-  padding: 1.25rem 1.5rem;
+  padding: 1.1rem 1.4rem;
+  transition: border-color 0.15s ease;
 }
 
-.year-title {
+details.year-card:hover {
+  border-color: var(--theme-accent);
+}
+
+details.year-card summary.year-summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+details.year-card summary.year-summary::-webkit-details-marker {
+  display: none;
+}
+
+details.year-card .year-title {
   font-family: var(--font-mono);
-  font-size: 1.4rem;
+  font-size: 1.35rem;
   font-weight: 700;
   color: var(--theme-accent);
-  margin: 0 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  border-bottom: none;
+}
+
+details.year-card .year-marker {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--theme-text-faint);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+details.year-card:hover .year-marker {
+  color: var(--theme-accent);
+}
+
+details.year-card[open] summary.year-summary {
   border-bottom: 1px solid var(--theme-border-subtle);
-  padding-bottom: 0.5rem;
+  padding-bottom: 0.6rem;
+  margin-bottom: 1.25rem;
+}
+
+details.year-card[open] .year-marker {
+  transform: rotate(90deg);
 }
 
 .month-grid {
@@ -465,18 +533,22 @@ nav.site-nav a:hover {
   gap: 6px;
 }
 
+/* Equalized uniform day pills */
 .day-pill {
   font-family: var(--font-mono);
   font-size: 12px;
   background: var(--theme-surface-well);
   border: 1px solid var(--theme-border);
   border-radius: 3px;
-  padding: 2px 7px;
+  padding: 3px 6px;
   color: var(--theme-text);
   text-decoration: none;
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  justify-content: center;
+  min-width: 58px;
+  box-sizing: border-box;
+  gap: 2px;
   transition: border-color 0.15s, background-color 0.15s;
 }
 
