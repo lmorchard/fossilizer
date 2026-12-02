@@ -346,10 +346,57 @@ nav.site-nav a:hover {
   background: var(--theme-surface-well);
 }
 
-/* Timeline archive index */
+/* Section headers: shared apex rhythm */
+.section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  border-bottom: 2px solid var(--theme-border);
+  padding-bottom: 8px;
+  margin-bottom: 24px;
+}
+
+.section-title {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--theme-accent);
+}
+
+.section-meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--theme-text-faint);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.section-meta a {
+  color: var(--hue-cyan);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--hue-cyan) 40%, transparent);
+}
+
+.section-meta a:hover {
+  color: var(--theme-accent-hover);
+  text-decoration-color: var(--theme-accent-hover);
+}
+
+.recent-posts-section {
+  margin-bottom: 3.5rem;
+}
+
+#recent-posts {
+  margin-top: 1rem;
+}
+
+/* Timeline archive index: reverse chronological by year and month */
 .timeline-archive {
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
   gap: 1.5rem;
 }
 
@@ -365,15 +412,15 @@ nav.site-nav a:hover {
   font-size: 1.4rem;
   font-weight: 700;
   color: var(--theme-accent);
-  margin: 0 0 1rem;
+  margin: 0 0 1.25rem;
   border-bottom: 1px solid var(--theme-border-subtle);
   padding-bottom: 0.5rem;
 }
 
 .month-grid {
   display: flex;
-  flex-direction: column;
-  gap: 1rem;
+  flex-direction: column-reverse;
+  gap: 1.25rem;
 }
 
 .month-block {
@@ -382,14 +429,31 @@ nav.site-nav a:hover {
   gap: 0.5rem;
 }
 
-.month-name {
+.month-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--theme-text-muted);
-  margin: 0;
+  color: var(--theme-accent);
+}
+
+.month-bullet {
+  font-size: 8px;
+  color: var(--theme-border);
+}
+
+.month-name {
+  color: var(--theme-accent);
+}
+
+.month-days {
+  padding-left: 1.25rem;
+  border-left: 2px solid var(--theme-border-subtle);
+  margin-left: 3px;
 }
 
 .day-pills {
@@ -412,7 +476,7 @@ nav.site-nav a:hover {
   text-decoration: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 3px;
   transition: border-color 0.15s, background-color 0.15s;
 }
 
@@ -423,11 +487,15 @@ nav.site-nav a:hover {
 }
 
 .day-pill .count {
-  font-size: 10px;
-  background: color-mix(in srgb, var(--theme-accent) 20%, transparent);
-  color: var(--theme-accent);
-  padding: 0 4px;
-  border-radius: 2px;
+  font-size: 11px;
+  color: var(--theme-text-faint);
+  background: transparent;
+  padding: 0;
+  margin-left: 1px;
+}
+
+.day-pill:hover .count {
+  color: var(--theme-text-muted);
 }
 
 /* Pagefind UI overrides */

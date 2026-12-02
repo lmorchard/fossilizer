@@ -1,17 +1,32 @@
 {% extends "layout.html" %}
 
 {% block head %}
-  <title>Timeline Archive · old-toots.lmorchard.com</title>
+  <title>old-toots.lmorchard.com · Fediverse Archive</title>
 {% endblock head %}
 
 {% block content %}
   <div class="intro-banner" data-pagefind-ignore>
     <h1>Fediverse Archive</h1>
-    <p>Fossilized archive of past Mastodon toots, threads, and media from 2016 to present.</p>
+    <p>Fossilized archive of past Mastodon toots, threads, and media from 2016 to present &middot; <a href="#timeline">Jump to Timeline &darr;</a></p>
   </div>
 
   <div id="search-box" data-pagefind-ignore>
     <div id="search"></div>
+  </div>
+
+  <section class="recent-posts-section" data-pagefind-ignore>
+    <div class="section-header">
+      <span class="section-title">Recent Posts</span>
+      <span class="section-meta" id="recent-date-label">Latest Day</span>
+    </div>
+    <div id="recent-posts">
+      <!-- Populated via index.js from latest day page -->
+    </div>
+  </section>
+
+  <div class="section-header" id="timeline" data-pagefind-ignore>
+    <span class="section-title">Timeline Archive</span>
+    <span class="section-meta">2016 &ndash; Present</span>
   </div>
 
   <div class="timeline-archive" data-pagefind-ignore>
@@ -21,12 +36,22 @@
         <div class="month-grid">
           {%- for month, days in months -%}
             <div class="month-block">
-              <h3 class="month-name">{{ month }}</h3>
-              <ul class="day-pills">
-                {%- for day, entry in days -%}
-                  <li><a class="day-pill" href="{{ site_root | safe }}/{{ entry.current.path | safe }}">{{ day }} <span class="count">{{ entry.current.count }}</span></a></li>
-                {%- endfor -%}
-              </ul>
+              <div class="month-label">
+                <span class="month-bullet">&#9670;</span>
+                <span class="month-name">{{ month }}</span>
+              </div>
+              <div class="month-days">
+                <ul class="day-pills">
+                  {%- for day, entry in days -%}
+                    <li>
+                      <a class="day-pill" href="{{ site_root | safe }}/{{ entry.current.path | safe }}">
+                        <span class="day-num">{{ day }}</span>
+                        <span class="count">({{ entry.current.count }})</span>
+                      </a>
+                    </li>
+                  {%- endfor -%}
+                </ul>
+              </div>
             </div>
           {%- endfor -%}
         </div>
