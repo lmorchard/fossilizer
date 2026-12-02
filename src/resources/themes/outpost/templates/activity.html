@@ -1,0 +1,69 @@
+{%- set actor = activity.actor -%}
+{%- set actor_hash = actor.id | sha256 -%}
+{%- set media_root = site_root ~ "/media/" ~ actor_hash -%}
+{%- set object = activity.object -%}
+{%- set post_id = activity.id | sha256 -%}
+<article class="post-card" id="{{ post_id }}">
+  <header class="post-header">
+    <div class="post-author">
+      <div class="avatar-frame">
+        <img src="{{ media_root | safe }}/{{ actor.icon.url | safe }}" width="44" height="44" alt="{{ actor.name }}" loading="lazy" />
+      </div>
+      <div class="author-meta">
+        <span class="author-name">{{ actor.name }}</span>
+        <span class="author-handle">@<a href="{{ actor.url | safe }}" target="_blank" rel="noopener">{{ actor.url }}</a></span>
+      </div>
+    </div>
+    <div class="post-meta">
+      {%- if "Create" == activity.type and "Note" == object.type -%}
+        <a class="post-date" href="{{ object.url }}" target="_blank" rel="noopener" title="Original on Mastodon">{{ activity.published }} ↗</a>
+      {%- else -%}
+        <span class="post-date">{{ activity.published }}</span>
+      {%- endif -%}
+      <a class="post-anchor" href="#{{ post_id }}" title="Permalink">#</a>
+    </div>
+  </header>
+
+  <div class="post-body">
+    <div class="post-text">
+      {%- if "Announce" == activity.type -%}
+        <div class="boost-meta">🔁 Boosted <a href="{{ object }}" target="_blank" rel="noopener">{{ object }}</a></div>
+      {%- elif "Create" == activity.type and "Note" == object.type -%}
+        {%- if object.summary -%}
+          <details class="content-warning">
+            <summary class="cw-summary">CW: {{ object.summary }}</summary>
+            <div class="cw-content">{{ object.content | safe }}</div>
+          </details>
+        {%- else -%}
+          {{ object.content | safe }}
+        {%- endif -%}
+      {%- else -%}
+        (unknown activity type {{ activity.type }})
+      {%- endif -%}
+    </div>
+
+    {%- if "Create" == activity.type and "Note" == object.type and object.quote -%}
+      <blockquote class="quoted-post">
+        <div class="quote-content">{{ object.quote.content | safe }}</div>
+      </blockquote>
+    {%- endif -%}
+
+    {%- if "Create" == activity.type and "Note" == object.type and object.attachment -%}
+      <div class="photo-strip">
+        {%- for attachment in object.attachment -%}
+          {%- if attachment.mediaType is starting_with("video/") -%}
+            <div class="video-card">
+              <video controls title="{{ attachment.name }}" loop>
+                <source src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" type="video/mp4" />
+              </video>
+            </div>
+          {%- else -%}
+            <a class="photo-card" href="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" title="{{ attachment.name }}" target="_blank" rel="noopener">
+              <img class="photo-thumb" src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" alt="{{ attachment.name }}" loading="lazy" />
+            </a>
+          {%- endif -%}
+        {%- endfor -%}
+      </div>
+    {%- endif -%}
+  </div>
+</article>

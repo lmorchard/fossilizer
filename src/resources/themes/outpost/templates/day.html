@@ -1,0 +1,50 @@
+{% extends "layout.html" %}
+
+{% block head %}
+  <title>{{ day.current.date | safe }} · old-toots.lmorchard.com</title>
+  {% if day.previous %}
+    <link rel="prev" href="{{ site_root ~ "/" ~ day.previous.path }}" title="{{ day.previous.date }}" />
+  {% endif %}
+  {% if day.next %}
+    <link rel="next" href="{{ site_root ~ "/" ~ day.next.path }}" title="{{ day.next.date }}" />
+  {% endif %}
+{% endblock head %} 
+
+{% block content %}
+  <nav class="day-banner" data-pagefind-ignore>
+    <div class="day-nav">
+      {% if day.previous %}
+        <a class="nav-prev" href="{{ site_root ~ "/" ~ day.previous.path }}">← {{ day.previous.date }}</a>
+      {% else %}
+        <span></span>
+      {% endif %}
+      <h1 class="day-title">{{ day.current.date }}</h1>
+      {% if day.next %}
+        <a class="nav-next" href="{{ site_root ~ "/" ~ day.next.path }}">{{ day.next.date }} →</a>
+      {% else %}
+        <span></span>
+      {% endif %}
+    </div>
+    <div class="day-meta">{{ activities | length }} post(s)</div>
+  </nav>
+
+  <div class="posts-stream" data-pagefind-body data-pagefind-meta="title:{{ day.current.date | safe }}">
+    {% for activity in activities %}
+      {% include "activity.html" %}
+    {% endfor %}
+  </div>
+
+  <nav class="day-nav-bottom" data-pagefind-ignore>
+    {% if day.previous %}
+      <a class="nav-prev" href="{{ site_root ~ "/" ~ day.previous.path }}">← {{ day.previous.date }}</a>
+    {% else %}
+      <span></span>
+    {% endif %}
+    <a class="nav-index" href="{{ site_root ~ "/index.html" }}">Timeline Archive</a>
+    {% if day.next %}
+      <a class="nav-next" href="{{ site_root ~ "/" ~ day.next.path }}">{{ day.next.date }} →</a>
+    {% else %}
+      <span></span>
+    {% endif %}
+  </nav>
+{% endblock content %}
