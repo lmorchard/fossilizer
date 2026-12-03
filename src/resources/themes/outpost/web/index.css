@@ -7,47 +7,6 @@
   --sheet-max-width: 820px;
 }
 
-header.site-header {
-  border-bottom: 1px solid var(--theme-border);
-  padding-bottom: 1.25rem;
-  margin-bottom: 2rem;
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.site-title {
-  font-family: var(--font-serif);
-  font-size: 1.6rem;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  color: var(--theme-text);
-  text-decoration: none;
-}
-
-nav.site-nav {
-  display: flex;
-  gap: 1.2rem;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  flex-wrap: wrap;
-}
-
-nav.site-nav a {
-  color: var(--theme-text-muted);
-  text-decoration: none;
-  border-bottom: 1px solid var(--theme-border);
-  padding-bottom: 2px;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-
-nav.site-nav a:hover {
-  color: var(--theme-accent);
-  border-color: var(--theme-accent);
-}
-
 .intro-banner {
   margin-bottom: 2rem;
   padding-bottom: 1rem;

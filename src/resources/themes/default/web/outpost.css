@@ -1,8 +1,14 @@
     :root {
-      --theme-bg: #181622;
-      --theme-sheet-bg: #221f30;
-      --theme-sheet-edge: #38344e;
-      --theme-pattern-ink: color-mix(in srgb, var(--theme-accent) 8%, transparent);
+      /* Base neutral dark obsidian */
+      --base-canvas: #13111b;
+      --base-sheet: #1e1b29;
+      --base-edge: #2e2a3f;
+
+      /* Ambient atmospheric tint: 3.5% of the site's accent mixed into dark surfaces */
+      --theme-bg: color-mix(in srgb, var(--theme-accent) 3.5%, var(--base-canvas));
+      --theme-sheet-bg: color-mix(in srgb, var(--theme-accent) 4.5%, var(--base-sheet));
+      --theme-sheet-edge: color-mix(in srgb, var(--theme-accent) 10%, var(--base-edge));
+      --theme-pattern-ink: color-mix(in srgb, var(--theme-accent) 8.5%, transparent);
       
       --theme-text: #f8f8f2;
       --theme-text-muted: #b9b5ce;
@@ -840,4 +846,298 @@
     }
     footer.colophon a:hover {
       color: var(--theme-accent);
+    }
+
+    /* --- Standardized Outpost Site Header: compact, calibrated breathing room --- */
+    header.site-header,
+    header.site {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--theme-border);
+      padding-bottom: 0.75rem;
+      margin-bottom: 1.25rem;
+    }
+
+    header.site .inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    /* Option A: Mini-Masthead Branding Lockup */
+    .site-branding {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .site-avatar-link {
+      display: flex;
+      flex-shrink: 0;
+      text-decoration: none;
+    }
+
+    .site-avatar {
+      width: 38px;
+      height: 38px;
+      border-radius: 4px;
+      border: 1px solid var(--theme-border);
+      background: var(--theme-surface-well);
+      object-fit: cover;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .site-avatar-link:hover .site-avatar {
+      border-color: var(--theme-accent);
+      transform: scale(1.05);
+    }
+
+    .site-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      line-height: 1.15;
+    }
+
+    .site-title-group .site-title,
+    .site-title-group header.site h1 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+
+    .site-network-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--theme-text-faint);
+      letter-spacing: 0.02em;
+      text-decoration: none;
+    }
+
+    .site-network-label a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .site-network-label a:hover {
+      color: var(--theme-accent);
+      text-decoration: underline;
+    }
+
+    .site-title,
+    header.site h1 {
+      font-family: var(--font-serif);
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--theme-text);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin: 0;
+    }
+
+    .site-title a,
+    header.site h1 a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .site-title:hover,
+    header.site h1 a:hover {
+      color: var(--theme-accent);
+    }
+
+    .site-title .site-glyph,
+    header.site .site-glyph {
+      font-size: 1.15em;
+      line-height: 1;
+    }
+
+    nav.site-nav,
+    header.site nav {
+      display: flex;
+      align-items: center;
+      gap: 1.1rem;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      flex-wrap: wrap;
+    }
+
+    nav.site-nav a,
+    header.site nav a {
+      color: var(--theme-text-muted);
+      text-decoration: none;
+      padding-bottom: 2px;
+      border-bottom: 1px solid transparent;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    nav.site-nav a:hover,
+    header.site nav a:hover {
+      color: var(--theme-accent);
+      border-color: var(--theme-accent);
+    }
+
+    nav.site-nav a.active,
+    header.site nav a.active {
+      color: var(--theme-text);
+      font-weight: 600;
+      border-color: var(--theme-accent);
+    }
+
+    /* --- Outpost Network Dropdown Menu ------------------------------------------- */
+    .outpost-menu {
+      position: relative;
+      display: inline-block;
+      font-family: var(--font-mono, monospace);
+      font-size: 13px;
+    }
+
+    .outpost-menu summary.outpost-menu-button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      background: var(--theme-surface-well);
+      border: 1px solid var(--theme-border);
+      border-radius: 4px;
+      color: var(--theme-text-muted);
+      cursor: pointer;
+      user-select: none;
+      list-style: none;
+      transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .outpost-menu summary.outpost-menu-button::-webkit-details-marker {
+      display: none;
+    }
+
+    .outpost-menu summary.outpost-menu-button:hover,
+    .outpost-menu[open] summary.outpost-menu-button {
+      color: var(--theme-text);
+      border-color: var(--theme-accent);
+      background: var(--theme-card-hover-bg);
+    }
+
+    .outpost-menu .outpost-badge {
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .outpost-menu .outpost-label {
+      font-weight: 500;
+      letter-spacing: 0.02em;
+    }
+
+    .outpost-menu .outpost-arrow {
+      font-size: 10px;
+      opacity: 0.6;
+      transition: transform 0.15s ease;
+    }
+
+    .outpost-menu[open] .outpost-arrow {
+      transform: rotate(180deg);
+    }
+
+    .outpost-menu .outpost-dropdown {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      width: 260px;
+      text-align: left;
+      background: var(--theme-sheet-bg, var(--theme-card-bg));
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--theme-border);
+      border-radius: 6px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+      z-index: 1000;
+      padding: 6px;
+      box-sizing: border-box;
+    }
+
+    .outpost-menu .outpost-dropdown-header {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--theme-text-faint);
+      padding: 6px 8px 4px;
+      border-bottom: 1px solid var(--theme-border-subtle);
+      margin-bottom: 4px;
+      text-align: left;
+    }
+
+    .outpost-menu .outpost-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      text-align: left;
+    }
+
+    .outpost-menu .outpost-item {
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      text-decoration: none;
+      color: var(--theme-text);
+      text-align: left;
+      border-left: 2px solid transparent;
+      transition: background-color 0.12s ease, border-color 0.12s ease;
+    }
+
+    .outpost-menu .outpost-item:hover {
+      background: var(--theme-surface-well);
+      border-left-color: var(--site-hue, var(--theme-accent));
+    }
+
+    .outpost-menu .outpost-item.active {
+      background: var(--theme-surface-well);
+      border-left-color: var(--site-hue, var(--theme-accent));
+      font-weight: 600;
+    }
+
+    .outpost-menu .outpost-item-icon {
+      font-size: 16px;
+      line-height: 1;
+      flex-shrink: 0;
+      text-align: center;
+    }
+
+    .outpost-menu .outpost-item-text {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      line-height: 1.25;
+    }
+
+    .outpost-menu .outpost-item-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--theme-text);
+      text-align: left;
+    }
+
+    .outpost-menu .outpost-item.active .outpost-item-title {
+      color: var(--site-hue, var(--theme-accent));
+    }
+
+    .outpost-menu .outpost-item-desc {
+      font-size: 10.5px;
+      color: var(--theme-text-faint);
+      text-align: left;
     }

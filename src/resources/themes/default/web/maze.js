@@ -67,3 +67,19 @@
 
     const maze = new MazeBackground();
     maze.install();
+
+    // Close open outpost menus on click outside or Escape
+    document.addEventListener("click", (e) => {
+      document.querySelectorAll("details.outpost-menu[open]").forEach((menu) => {
+        if (!menu.contains(e.target)) {
+          menu.removeAttribute("open");
+        }
+      });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.querySelectorAll("details.outpost-menu[open]").forEach((menu) => {
+          menu.removeAttribute("open");
+        });
+      }
+    });

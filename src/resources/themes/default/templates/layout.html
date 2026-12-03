@@ -3,7 +3,10 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🦴</text></svg>">
+    <link rel="shortcut icon" href="https://www.gravatar.com/avatar/b45c48fc9e05922e2f368a9d7d7d8de1?s=16" />
+    <link rel="icon" type="image/png" sizes="32x32" href="https://www.gravatar.com/avatar/b45c48fc9e05922e2f368a9d7d7d8de1?s=32" />
+    <link rel="icon" type="image/png" sizes="192x192" href="https://www.gravatar.com/avatar/b45c48fc9e05922e2f368a9d7d7d8de1?s=192" />
+    <link rel="apple-touch-icon" href="https://www.gravatar.com/avatar/b45c48fc9e05922e2f368a9d7d7d8de1?s=180" />
     
     {% block head %}
       <title>{% block title %}old-toots.lmorchard.com{% endblock title %}</title>
@@ -25,11 +28,37 @@
   <body>
     <div class="sheet">
       <header class="site-header" data-pagefind-ignore>
-        <a class="site-title" href="{{ site_root ~ "/index.html" }}">old-toots.lmorchard.com</a>
+        <div class="site-branding">
+          <a href="https://lmorchard.com/" class="site-avatar-link" title="Les Orchard (lmorchard.com)">
+            <img class="site-avatar" src="https://www.gravatar.com/avatar/b45c48fc9e05922e2f368a9d7d7d8de1?s=80" alt="Les Orchard" width="38" height="38" />
+          </a>
+          <div class="site-title-group">
+            <a class="site-title" href="{{ site_root ~ "/index.html" }}"><span class="site-glyph">🦴</span> old-toots.lmorchard.com</a>
+            <span class="site-network-label"><a href="https://lmorchard.com/">Les Orchard</a> · Outpost Network</span>
+          </div>
+        </div>
         <nav class="site-nav">
           <a href="{{ site_root ~ "/index.html" }}">Timeline</a>
-          <a href="https://lmorchard.com/">lmorchard.com</a>
           <a href="https://masto.hackers.town/@lmorchard" target="_blank" rel="noopener">@lmorchard ↗</a>
+          <details class="outpost-menu" data-pagefind-ignore>
+            <summary class="outpost-menu-button" title="L.M. Orchard Outpost Network">
+              <span class="outpost-badge">🌐</span>
+              <span class="outpost-label">Outposts</span>
+              <span class="outpost-arrow" aria-hidden="true">▾</span>
+            </summary>
+            <div class="outpost-dropdown">
+              <div class="outpost-dropdown-header">L.M. Orchard Network</div>
+              <ul class="outpost-list">
+                <li><a href="https://lmorchard.com/" class="outpost-item" style="--site-hue: var(--hue-purple)"><span class="outpost-item-icon">🧾</span><span class="outpost-item-text"><span class="outpost-item-title">lmorchard.com</span><span class="outpost-item-desc">Apex &middot; Vitality</span></span></a></li>
+                <li><a href="https://blog.lmorchard.com/" class="outpost-item" style="--site-hue: var(--hue-orange)"><span class="outpost-item-icon">📝</span><span class="outpost-item-text"><span class="outpost-item-title">Blog</span><span class="outpost-item-desc">Essays &middot; Weeknotes</span></span></a></li>
+                <li><a href="https://links.lmorchard.com/" class="outpost-item" style="--site-hue: var(--hue-cyan)"><span class="outpost-item-icon">🗃️</span><span class="outpost-item-text"><span class="outpost-item-title">Links</span><span class="outpost-item-desc">Bookmarks &middot; Archive</span></span></a></li>
+                <li><a href="https://tools.lmorchard.com/" class="outpost-item" style="--site-hue: var(--hue-crimson)"><span class="outpost-item-icon">🧰</span><span class="outpost-item-text"><span class="outpost-item-title">Tools</span><span class="outpost-item-desc">Utilities &middot; Toys</span></span></a></li>
+                <li><a href="https://wishlist.lmorchard.com/" class="outpost-item" style="--site-hue: var(--hue-yellow)"><span class="outpost-item-icon">🎁</span><span class="outpost-item-text"><span class="outpost-item-title">Wishlist</span><span class="outpost-item-desc">Parts &middot; Books</span></span></a></li>
+                <li><a href="https://mixtapes.lmorchard.com/" class="outpost-item" style="--site-hue: var(--hue-rose)"><span class="outpost-item-icon">📼</span><span class="outpost-item-text"><span class="outpost-item-title">Mixtapes</span><span class="outpost-item-desc">Playlists &middot; Tapes</span></span></a></li>
+                <li><a href="https://old-toots.lmorchard.com/" class="outpost-item active" style="--site-hue: var(--hue-purple)"><span class="outpost-item-icon">🦴</span><span class="outpost-item-text"><span class="outpost-item-title">Old Toots</span><span class="outpost-item-desc">Fediverse Archive</span></span></a></li>
+              </ul>
+            </div>
+          </details>
         </nav>
       </header>
 
