@@ -27,8 +27,8 @@
       --theme-sheet-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.25);
       --theme-surface-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
 
-      /* Measure */
-      --sheet-max-width: 820px;
+      /* Measure: unified 1100px workshop measure across all outposts */
+      --sheet-max-width: 1100px;
 
       --theme-accent: #bd93f9;
       --theme-accent-hover: #ff79c6;
@@ -875,6 +875,7 @@
       display: inline-flex;
       align-items: center;
       gap: 12px;
+      flex-shrink: 0;
     }
 
     .site-avatar-link {
@@ -901,7 +902,8 @@
     .site-title-group {
       display: flex;
       flex-direction: column;
-      gap: 1px;
+      justify-content: center;
+      gap: 2px;
       line-height: 1.15;
     }
 
@@ -909,6 +911,7 @@
     .site-title-group header.site h1 {
       margin: 0;
       font-size: 1.25rem;
+      white-space: nowrap;
     }
 
     .site-network-label {
@@ -917,6 +920,7 @@
       color: var(--theme-text-faint);
       letter-spacing: 0.02em;
       text-decoration: none;
+      white-space: nowrap;
     }
 
     .site-network-label a {
@@ -932,7 +936,7 @@
     .site-title,
     header.site h1 {
       font-family: var(--font-serif);
-      font-size: 1.35rem;
+      font-size: 1.25rem;
       font-weight: 700;
       letter-spacing: -0.015em;
       color: var(--theme-text);
