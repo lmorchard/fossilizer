@@ -480,7 +480,7 @@ mod tests {
         let outbox: Outbox<Activity> = serde_json::from_str(JSON_OUTBOX)?;
 
         let ordered_items = outbox.ordered_items;
-        assert!(!ordered_items.is_empty());
+        assert_ne!(ordered_items.len(), 0);
         let item1 = ordered_items.first().context("no item1")?;
         assert_eq!(
             item1.id,
