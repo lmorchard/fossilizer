@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn embedded_default_config_is_non_empty_valid_toml() {
-        assert!(!DEFAULT_CONFIG.trim().is_empty());
+        assert_ne!(DEFAULT_CONFIG.trim(), "");
         toml::from_str::<toml::Value>(&DEFAULT_CONFIG)
             .expect("embedded default config should be valid TOML");
     }
