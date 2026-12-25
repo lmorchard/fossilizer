@@ -1,0 +1,24 @@
+# Fossilizer application configuration.
+# Values shown below are the built-in defaults. Uncomment and edit a setting
+# to override it. Environment variables with the APP_ prefix take precedence
+# over values in this file (for example, APP_THEME=dark).
+
+# Directory where generated site files are written.
+# build_path = "./build"
+
+# Directory for Fossilizer's persistent data and database.
+# data_path = "./data"
+
+# Optional directory for downloaded media. When unset, media is stored in
+# "<data_path>/media".
+# media_path = "./data/media"
+
+# Theme name loaded from "<data_path>/themes/<theme>".
+# theme = "default"
+
+# Logging level read by the application (for example: error, warn, info, debug).
+# log_level = "info"
+
+# Optional Mastodon access token for publishing. Keep secrets out of source
+# control; prefer the APP_MASTODON_ACCESS_TOKEN environment variable.
+# mastodon_access_token = ""

@@ -153,4 +153,11 @@ mod tests {
         };
         assert_eq!(config.media_path(), PathBuf::from("/mnt/bigdisk/media"));
     }
+
+    #[test]
+    fn embedded_default_config_is_non_empty_valid_toml() {
+        assert_ne!(DEFAULT_CONFIG.trim(), "");
+        toml::from_str::<toml::Value>(&DEFAULT_CONFIG)
+            .expect("embedded default config should be valid TOML");
+    }
 }
