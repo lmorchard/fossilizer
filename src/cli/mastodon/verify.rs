@@ -30,7 +30,11 @@ pub async fn command(
 
     let access_token = instance_config.access_token.as_ref().unwrap();
     let url = format!("https://{instance}/api/v1/accounts/verify_credentials");
-    let client = reqwest::Client::new();
+    // A dead instance must fail fast rather than stall `verify` forever (#61).
+    let client = reqwest::ClientBuilder::new()
+        .timeout(std::time::Duration::from_secs(30))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .build()?;
     let res = client
         .get(url)
         .header("Authorization", format!("Bearer {access_token}"))
