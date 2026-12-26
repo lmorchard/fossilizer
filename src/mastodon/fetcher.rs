@@ -20,6 +20,19 @@ use crate::{
 const API_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const API_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Convert API statuses to activities, skipping records whose status URI is
+/// not a URL instead of panicking on the whole page (#52).
+fn statuses_to_activities(statuses: &[Status]) -> Vec<(Status, Activity)> {
+    let mut pairs = Vec::new();
+    for status in statuses {
+        match Activity::try_from(status.clone()) {
+            Ok(activity) => pairs.push((status.clone(), activity)),
+            Err(err) => warn!("Skipping status {:?}: {err}", status.url),
+        }
+    }
+    pairs
+}
+
 /// Fetch an actor document for an account that is not in the database yet
 /// (#35). A fetch against a new instance has no imported export behind it, so
 /// the first status would otherwise panic on a missing actor row.
@@ -121,11 +134,7 @@ impl Fetcher {
             .await
             .map_err(|_| anyhow!("fetching statuses from {instance} timed out"))??;
 
-            let statuses_and_activities: Vec<(Status, Activity)> = statuses_resp
-                .json()
-                .iter()
-                .map(|status| (status.clone(), status.clone().into()))
-                .collect();
+            let statuses_and_activities = statuses_to_activities(&statuses_resp.json());
 
             if statuses_and_activities.is_empty() {
                 info!("Reached the end of available activities");
