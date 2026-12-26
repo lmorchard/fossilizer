@@ -212,7 +212,7 @@ mod tests {
         let actor = fetch_actor(&format!("{}/users/alice", server.url())).await?;
 
         mock.assert();
-        assert!(!actor.id.is_empty());
+        assert_ne!(actor.id, "");
         Ok(())
     }
 
