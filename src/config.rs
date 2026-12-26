@@ -1,8 +1,3 @@
-// `DEFAULT_CONFIG` binds to default_config.toml via include_str!; the template is
-// currently empty, so clippy::manual_string_new would collapse it to String::new()
-// and sever that binding. Scope the allow to this module rather than lose the link.
-#![allow(clippy::manual_string_new)]
-
 use anyhow::{anyhow, Result};
 use config::Config;
 use serde::{Deserialize, Serialize};
@@ -134,6 +129,15 @@ pub fn try_deserialize<'de, T: Deserialize<'de>>() -> Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_config_template_is_valid_and_parses() {
+        assert!(!DEFAULT_CONFIG.trim().is_empty());
+        let config: AppConfig = toml::from_str(&DEFAULT_CONFIG).unwrap();
+        assert_eq!(config.build_path, PathBuf::from("build"));
+        assert_eq!(config.data_path, PathBuf::from("data"));
+        assert_eq!(config.theme, "default");
+    }
 
     #[test]
     fn media_path_defaults_to_data_path_media() {
