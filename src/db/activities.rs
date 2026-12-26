@@ -297,7 +297,13 @@ where
                     // Try to upgrade old Status JSON format to work with new megalodon version
                     match upgrade_status_json(&json_data) {
                         Ok(upgraded_json) => match serde_json::from_str::<Status>(&upgraded_json) {
-                            Ok(status) => Ok(Some(status.into())),
+                            Ok(status) => match Activity::try_from(status) {
+                                Ok(activity) => Ok(Some(activity)),
+                                Err(e) => {
+                                    warn!("Failed to convert Status to Activity: {}. Skipping.", e);
+                                    Ok(None)
+                                }
+                            },
                             Err(e) => {
                                 warn!("Failed to deserialize upgraded Status: {}.", e);
                                 // Extract column number from error message if present

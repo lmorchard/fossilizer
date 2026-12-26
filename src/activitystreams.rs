@@ -2,7 +2,7 @@ use anyhow::Result;
 use megalodon;
 use megalodon::entities::attachment::AttachmentType;
 use serde::{Deserialize, Serialize};
-use std::convert::From;
+use std::convert::{From, TryFrom};
 use std::path::PathBuf;
 use url::Url;
 
@@ -171,9 +171,11 @@ impl Attachments for Actor {
     }
 }
 
-impl From<serde_json::Value> for Actor {
-    fn from(value: serde_json::Value) -> Self {
-        serde_json::from_value(value).unwrap()
+impl TryFrom<serde_json::Value> for Actor {
+    type Error = serde_json::Error;
+
+    fn try_from(value: serde_json::Value) -> Result<Self, Self::Error> {
+        serde_json::from_value(value)
     }
 }
 
@@ -249,10 +251,11 @@ fn actor_url_for_status(status: &megalodon::entities::Status, status_uri: &Url) 
     uri.into()
 }
 
-impl From<megalodon::entities::Status> for Activity {
-    fn from(status: megalodon::entities::Status) -> Self {
-        // todo: better error handling here?
-        let uri = url::Url::parse(status.uri.as_str()).unwrap();
+impl TryFrom<megalodon::entities::Status> for Activity {
+    type Error = url::ParseError;
+
+    fn try_from(status: megalodon::entities::Status) -> Result<Self, Self::Error> {
+        let uri = url::Url::parse(status.uri.as_str())?;
         let actor_url = actor_url_for_status(&status, &uri);
 
         let mut to = Vec::new();
@@ -327,7 +330,7 @@ impl From<megalodon::entities::Status> for Activity {
             })
         };
 
-        Self {
+        Ok(Self {
             id: format!("{}/activity", status.uri),
             type_field: activity_type_field,
             published: status.created_at,
@@ -336,7 +339,7 @@ impl From<megalodon::entities::Status> for Activity {
             actor: IdOrObject::Id(actor_url),
             object,
             ..Default::default()
-        }
+        })
     }
 }
 
@@ -415,7 +418,7 @@ mod tests {
     fn test_from_megalodon_status_to_activity() {
         let status: megalodon::entities::Status =
             serde_json::from_str(JSON_MASTODON_STATUS_WITH_ATTACHMENT).unwrap();
-        let activity: Activity = status.clone().into();
+        let activity = Activity::try_from(status.clone()).unwrap();
 
         trace!("STATUS {:?}", status);
         trace!("ACTIVITY {:?}", activity);
@@ -450,12 +453,27 @@ mod tests {
         value["account"]["url"] =
             serde_json::Value::String("https://mastodon.social/@lmorchard".into());
         let status: megalodon::entities::Status = serde_json::from_value(value).unwrap();
-        let activity: Activity = status.into();
+        let activity = Activity::try_from(status).unwrap();
 
         assert_eq!(
             activity.actor.id().unwrap(),
             "https://mastodon.social/@lmorchard"
         );
+    }
+
+    #[test]
+    fn test_status_with_malformed_uri_is_an_error() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(JSON_MASTODON_STATUS_WITH_ATTACHMENT).unwrap();
+        value["uri"] = serde_json::Value::String("not a url".into());
+        let status: megalodon::entities::Status = serde_json::from_value(value).unwrap();
+        assert!(Activity::try_from(status).is_err());
+    }
+
+    #[test]
+    fn test_malformed_actor_value_is_an_error() {
+        let value = serde_json::json!({ "type": "Person" });
+        assert!(Actor::try_from(value).is_err());
     }
 
     #[test]

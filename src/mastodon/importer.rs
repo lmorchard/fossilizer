@@ -177,7 +177,8 @@ impl Importer {
         actors.import_actor(&actor)?;
 
         // Convert the actor to our local type and figure out the new media subpath
-        let local_actor: Actor = actor.into();
+        let local_actor =
+            Actor::try_from(actor).map_err(|err| anyhow!("parsing actor document: {err}"))?;
         let previous_media_subpath = String::from(&self.current_media_subpath);
         self.current_media_subpath = local_actor.id_hash();
 
