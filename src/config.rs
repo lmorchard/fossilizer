@@ -132,7 +132,7 @@ mod tests {
 
     #[test]
     fn default_config_template_is_valid_and_parses() {
-        assert!(!DEFAULT_CONFIG.trim().is_empty());
+        assert_ne!(DEFAULT_CONFIG.trim(), "");
         let config: AppConfig = toml::from_str(&DEFAULT_CONFIG).unwrap();
         assert_eq!(config.build_path, PathBuf::from("build"));
         assert_eq!(config.data_path, PathBuf::from("data"));
