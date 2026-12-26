@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use megalodon;
 use megalodon::entities::Status;
 use megalodon::megalodon::GetAccountStatusesInputOptions;
@@ -7,13 +7,37 @@ use rusqlite::Connection;
 use std::default::Default;
 
 use std::path::PathBuf;
+use std::time::Duration;
 use url::Url;
 
 use crate::mastodon::instance::InstanceConfig;
 use crate::{
-    activitystreams::{Activity, Attachments},
+    activitystreams::{Activity, Actor, Attachments, CONTENT_TYPE},
     db, downloader,
 };
+
+/// A request that can hang forever stalls the unattended backup loop (#61).
+const API_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const API_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Fetch an actor document for an account that is not in the database yet
+/// (#35). A fetch against a new instance has no imported export behind it, so
+/// the first status would otherwise panic on a missing actor row.
+async fn fetch_actor(actor_url: &str) -> Result<Actor> {
+    let client = reqwest::ClientBuilder::new()
+        .timeout(API_REQUEST_TIMEOUT)
+        .connect_timeout(API_CONNECT_TIMEOUT)
+        .build()?;
+    let raw: serde_json::Value = client
+        .get(actor_url)
+        .header(reqwest::header::ACCEPT, CONTENT_TYPE)
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    Ok(serde_json::from_value(raw)?)
+}
 pub struct Fetcher {
     conn: Connection,
     instance: String,
@@ -55,7 +79,9 @@ impl Fetcher {
         let media_downloader = downloader::Downloader::default();
         let media_download_manager = media_downloader.run();
 
-        let access_token = self.instance_config.access_token.as_ref().unwrap().clone();
+        let access_token = self.instance_config.access_token.clone().ok_or_else(|| {
+            anyhow!("no Mastodon access token: run `fossilizer mastodon link` first")
+        })?;
 
         let client = megalodon::generator(
             megalodon::SNS::Mastodon,
@@ -64,7 +90,11 @@ impl Fetcher {
             None,
         )?;
 
-        let account = client.verify_account_credentials().await?.json();
+        let account =
+            tokio::time::timeout(API_REQUEST_TIMEOUT, client.verify_account_credentials())
+                .await
+                .map_err(|_| anyhow!("verifying account credentials timed out"))??
+                .json();
         trace!("Fetched account {:?}", account);
         info!("Fetching statuses for account {}", account.url);
         // todo: update actor from mastodon data
@@ -72,7 +102,7 @@ impl Fetcher {
         let conn = &self.conn;
         let db_activities = db::activities::Activities::new(conn);
         let db_actors = db::actors::Actors::new(conn);
-        let actors = db_actors.get_actors_by_id().unwrap();
+        let mut actors = db_actors.get_actors_by_id()?;
 
         let mut keep_fetching = true;
         let mut fetched_count = 0;
@@ -83,9 +113,13 @@ impl Fetcher {
 
         // todo: should this loop be async to cooperate with the media downloader better? or is it fine as is?
         while keep_fetching && fetched_count < max {
-            let statuses_resp = client
-                .get_account_statuses(String::from(&account.id), Some(&current_fetch_options))
-                .await?;
+            let statuses_resp = tokio::time::timeout(
+                API_REQUEST_TIMEOUT,
+                client
+                    .get_account_statuses(String::from(&account.id), Some(&current_fetch_options)),
+            )
+            .await
+            .map_err(|_| anyhow!("fetching statuses from {instance} timed out"))??;
 
             let statuses_and_activities: Vec<(Status, Activity)> = statuses_resp
                 .json()
@@ -117,10 +151,20 @@ impl Fetcher {
                 current_fetch_options.max_id = Some(status.id);
 
                 // If this is a note, import any attachments
-                if activity.object.is_object() {
-                    let object = activity.object.object().unwrap();
-                    let actor_id: &String = activity.actor.id().unwrap();
-                    let actor = actors.get(actor_id).unwrap();
+                if let Some(object) = activity.object.object() {
+                    let actor_id = activity
+                        .actor
+                        .id()
+                        .cloned()
+                        .ok_or_else(|| anyhow!("activity {} has no actor id", activity.id))?;
+                    if !actors.contains_key(&actor_id) {
+                        let actor = fetch_actor(&actor_id).await?;
+                        db_actors.import_actor(&actor)?;
+                        actors.insert(actor_id.clone(), actor);
+                    }
+                    let actor = actors
+                        .get(&actor_id)
+                        .ok_or_else(|| anyhow!("actor {actor_id} missing after import"))?;
 
                     trace!("Importing {} attachments", &object.attachments().len());
                     for &attachment in &object.attachments() {
@@ -143,5 +187,48 @@ impl Fetcher {
         media_download_manager.await??;
 
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use test_log::test;
+
+    const JSON_REMOTE_ACTOR: &str = include_str!("../resources/test/actor-remote.json");
+
+    /// #35: a fetch against a new instance has no imported actor, so the
+    /// status loop fetches the actor document before using it for media paths.
+    #[test(tokio::test)]
+    async fn test_fetch_actor_parses_actor_document() -> Result<()> {
+        let mut server = mockito::Server::new();
+        let mock = server
+            .mock("GET", "/users/alice")
+            .with_status(200)
+            .with_header("content-type", CONTENT_TYPE)
+            .with_body(JSON_REMOTE_ACTOR)
+            .create();
+
+        let actor = fetch_actor(&format!("{}/users/alice", server.url())).await?;
+
+        mock.assert();
+        assert_ne!(actor.id, "");
+        Ok(())
+    }
+
+    /// #35: a failed actor fetch is an error the fetch command reports, not a
+    /// panic on a missing row.
+    #[test(tokio::test)]
+    async fn test_fetch_actor_reports_http_error() {
+        let mut server = mockito::Server::new();
+        server
+            .mock("GET", "/users/missing")
+            .with_status(404)
+            .create();
+
+        let err = fetch_actor(&format!("{}/users/missing", server.url()))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("404"), "{err}");
     }
 }

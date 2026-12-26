@@ -46,7 +46,11 @@ pub async fn command(
     params.insert("client_secret", client_secret.as_str());
 
     let url = format!("https://{instance}/oauth/token");
-    let client = reqwest::Client::new();
+    // A dead instance must fail fast rather than stall the login (#61).
+    let client = reqwest::ClientBuilder::new()
+        .timeout(std::time::Duration::from_secs(30))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .build()?;
     let res = client.post(url).json(&params).send().await?;
 
     if res.status() == reqwest::StatusCode::OK {
