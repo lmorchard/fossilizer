@@ -234,10 +234,26 @@ impl Activity {
     }
 }
 
+// actor_url_for_status returns an ActivityPub actor reference for a status.
+//
+// Local accounts live under /users/<username> on the status host. Remote
+// accounts carry user@domain in `acct`, so the status host cannot build their
+// actor path; use the account's own profile URL instead of a malformed
+// https://status-host/users/user@remote-domain.
+fn actor_url_for_status(status: &megalodon::entities::Status, status_uri: &Url) -> String {
+    if status.account.acct.contains('@') && !status.account.url.is_empty() {
+        return status.account.url.clone();
+    }
+    let mut uri = status_uri.clone();
+    uri.set_path(format!("/users/{}", status.account.acct).as_str());
+    uri.into()
+}
+
 impl From<megalodon::entities::Status> for Activity {
     fn from(status: megalodon::entities::Status) -> Self {
         // todo: better error handling here?
         let uri = url::Url::parse(status.uri.as_str()).unwrap();
+        let actor_url = actor_url_for_status(&status, &uri);
 
         let mut to = Vec::new();
         if let megalodon::entities::StatusVisibility::Public = status.visibility {
@@ -317,12 +333,7 @@ impl From<megalodon::entities::Status> for Activity {
             published: status.created_at,
             to,
             // cc
-            actor: IdOrObject::Id({
-                // hack: this is some grungy butchery to derive an activitypub actor URL for mastodon
-                let mut uri = uri;
-                uri.set_path(format!("/users/{}", status.account.acct).as_str());
-                uri.into()
-            }),
+            actor: IdOrObject::Id(actor_url),
             object,
             ..Default::default()
         }
@@ -429,6 +440,22 @@ mod tests {
             chrono::DateTime::from_str("2023-07-16T22:02:21.535Z").unwrap();
         assert_eq!(activity.published, expected_published);
         assert_eq!(object.published, expected_published);
+    }
+
+    #[test]
+    fn test_remote_status_uses_account_url_for_actor() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(JSON_MASTODON_STATUS_WITH_ATTACHMENT).unwrap();
+        value["account"]["acct"] = serde_json::Value::String("lmorchard@mastodon.social".into());
+        value["account"]["url"] =
+            serde_json::Value::String("https://mastodon.social/@lmorchard".into());
+        let status: megalodon::entities::Status = serde_json::from_value(value).unwrap();
+        let activity: Activity = status.into();
+
+        assert_eq!(
+            activity.actor.id().unwrap(),
+            "https://mastodon.social/@lmorchard"
+        );
     }
 
     #[test]

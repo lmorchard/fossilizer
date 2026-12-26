@@ -1,0 +1,20 @@
+# Fossilizer configuration.
+#
+# Every key below is optional; the commented value in each line is the default
+# that applies when the key is absent. Environment variables override this file
+# with the APP_ prefix, for example APP_THEME or APP_DATA_PATH.
+
+# Where the generated site is written.
+build_path = "build"
+
+# Where the database, media, and themes live.
+data_path = "data"
+
+# Downloaded media. Defaults to <data_path>/media.
+# media_path = "data/media"
+
+# Theme name under <data_path>/themes.
+theme = "default"
+
+# Mastodon access token. Prefer APP_MASTODON_ACCESS_TOKEN over storing it here.
+# mastodon_access_token = "..."
