@@ -80,22 +80,32 @@ impl<'a> Activities<'a> {
     }
 
     pub fn import_many<T: Serialize + WhichActivitySchema>(&self, activities: &[T]) -> Result<()> {
-        let conn = self.conn;
+        self.import_in_batches(activities.len(), |index| self.import(&activities[index]))
+    }
 
-        // todo: use conn.transaction()?
-        conn.execute("BEGIN TRANSACTION", ())?;
+    // Import items in page-sized transactions.
+    //
+    // Each page uses an RAII transaction, so an early `?` return rolls the
+    // current page back instead of leaving a transaction open on the shared
+    // connection (#53). Earlier pages stay committed, as before.
+    fn import_in_batches(
+        &self,
+        total: usize,
+        mut insert: impl FnMut(usize) -> Result<()>,
+    ) -> Result<()> {
+        let mut tx = self.conn.unchecked_transaction()?;
 
-        for (count, item) in activities.iter().enumerate() {
-            if count > 0 && (count % IMPORT_TRANSACTION_PAGE_SIZE) == 0 {
-                info!("Imported {:?} items", count);
-                conn.execute("COMMIT TRANSACTION", ())?;
-                conn.execute("BEGIN TRANSACTION", ())?;
+        for index in 0..total {
+            if index > 0 && (index % IMPORT_TRANSACTION_PAGE_SIZE) == 0 {
+                info!("Imported {:?} items", index);
+                tx.commit()?;
+                tx = self.conn.unchecked_transaction()?;
             }
-            trace!("Inserting {:?}", count);
-            self.import(item)?;
+            trace!("Inserting {:?}", index);
+            insert(index)?;
         }
 
-        conn.execute("COMMIT TRANSACTION", ())?;
+        tx.commit()?;
 
         Ok(())
     }
@@ -111,24 +121,8 @@ impl<'a> Activities<'a> {
     }
 
     pub fn import_collection<T: Serialize>(&self, collection: &impl OrderedItems<T>) -> Result<()> {
-        let conn = self.conn;
-
-        // todo: use conn.transaction()?
-        conn.execute("BEGIN TRANSACTION", ())?;
-
-        for (count, item) in collection.ordered_items().iter().enumerate() {
-            if count > 0 && (count % IMPORT_TRANSACTION_PAGE_SIZE) == 0 {
-                info!("Imported {:?} items", count);
-                conn.execute("COMMIT TRANSACTION", ())?;
-                conn.execute("BEGIN TRANSACTION", ())?;
-            }
-            trace!("Inserting {:?}", count);
-            self.import_activity(item)?;
-        }
-
-        conn.execute("COMMIT TRANSACTION", ())?;
-
-        Ok(())
+        let items = collection.ordered_items();
+        self.import_in_batches(items.len(), |index| self.import_activity(&items[index]))
     }
 
     pub fn get_published_years(&self) -> SingleColumnResult {
@@ -410,6 +404,7 @@ fn upgrade_status_json(json_str: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::db::open_in_memory;
     use test_log::test;
 
     #[test]
@@ -427,6 +422,33 @@ mod tests {
             let result_schema: ActivitySchema = expected_str.parse()?;
             assert_eq!(result_schema, expected_schema);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn test_import_in_batches_rolls_back_aborted_page() -> Result<()> {
+        // A failing insert must not leave a transaction open on the shared
+        // connection (#53); the aborted page rolls back and the next page or
+        // caller can start a transaction.
+        let conn = open_in_memory()?;
+        let activities = Activities::new(&conn);
+        let value = serde_json::json!({ "id": "test-activity" });
+
+        let result = activities.import_in_batches(3, |index| {
+            activities.import_activity(value.clone())?;
+            if index == 1 {
+                anyhow::bail!("boom");
+            }
+            Ok(())
+        });
+        assert!(result.is_err());
+
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM activities", [], |row| row.get(0))?;
+        assert_eq!(count, 0);
+
+        let tx = conn.unchecked_transaction()?;
+        tx.commit()?;
+
         Ok(())
     }
 
