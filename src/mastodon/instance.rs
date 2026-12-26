@@ -94,7 +94,11 @@ pub async fn register_client_app(
     params.insert("scopes", OAUTH_SCOPES);
 
     let url = format!("https://{instance}/api/v1/apps");
-    let client = reqwest::Client::new();
+    // A dead instance must fail fast rather than stall `link` forever (#61).
+    let client = reqwest::ClientBuilder::new()
+        .timeout(std::time::Duration::from_secs(30))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .build()?;
 
     debug!("Registering new app with instance {}", instance);
     let res = client.post(url).json(&params).send().await?;
