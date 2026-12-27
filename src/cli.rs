@@ -19,13 +19,15 @@ struct Cli {
     #[arg(short, long, value_name = "FILE")]
     config: Option<PathBuf>,
 
+    /// Increase log level to debug (overridden by --debug and --quiet)
     #[arg(short, long)]
     verbose: bool,
 
+    /// Reduce logging to errors only (wins over --verbose and --debug)
     #[arg(short, long)]
     quiet: bool,
 
-    /// Turn debugging information on
+    /// Turn debugging information on (-d debug, -dd trace)
     #[arg(short, long, action = clap::ArgAction::Count)]
     debug: u8,
 
@@ -49,6 +51,20 @@ enum Commands {
     Mastodon(mastodon::Args),
 }
 
+/// Map the global log flags to a filter level. `quiet` wins, then `--debug`
+/// count, then `--verbose`.
+fn log_level_from_flags(quiet: bool, verbose: bool, debug: u8) -> Option<&'static str> {
+    if quiet {
+        Some("error")
+    } else if debug >= 2 {
+        Some("trace")
+    } else if debug == 1 || verbose {
+        Some("debug")
+    } else {
+        None
+    }
+}
+
 pub async fn execute() -> Result<()> {
     let cli = Cli::parse();
 
@@ -57,7 +73,10 @@ pub async fn execute() -> Result<()> {
         None => Path::new("./data/config.toml"),
     };
 
-    app::init(config_path)?;
+    app::init(
+        config_path,
+        log_level_from_flags(cli.quiet, cli.verbose, cli.debug),
+    )?;
 
     match &cli.command {
         Commands::Init(args) => init::command(args).await,
@@ -66,5 +85,19 @@ pub async fn execute() -> Result<()> {
         Commands::Build(args) => build::command(args).await,
         Commands::Serve(args) => serve::command(args).await,
         Commands::Mastodon(args) => mastodon::command(args).await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::log_level_from_flags;
+
+    #[test]
+    fn log_flags_map_to_levels() {
+        assert_eq!(log_level_from_flags(false, false, 0), None);
+        assert_eq!(log_level_from_flags(false, true, 0), Some("debug"));
+        assert_eq!(log_level_from_flags(false, false, 1), Some("debug"));
+        assert_eq!(log_level_from_flags(false, false, 2), Some("trace"));
+        assert_eq!(log_level_from_flags(true, true, 3), Some("error"));
     }
 }

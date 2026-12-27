@@ -22,6 +22,30 @@ pub struct Importer {
     media_path: PathBuf,
     skip_media: bool,
     current_media_subpath: String,
+    // Media is extracted before actor.json is seen. If the import never reaches
+    // actor.json, or fails first, this removes what was left behind (#58).
+    _tmp_media_guard: TmpMediaGuard,
+}
+
+/// Removes media left under a temporary subpath when the import ends without
+/// relocating it. A successful `handle_actor` moves the files and deletes the
+/// directory, so the drop is then a no-op.
+struct TmpMediaGuard {
+    dir: PathBuf,
+}
+
+impl Drop for TmpMediaGuard {
+    fn drop(&mut self) {
+        if self.dir.is_dir() {
+            warn!(
+                "Removing media left under temporary path {:?} (no actor.json imported)",
+                self.dir
+            );
+            if let Err(err) = fs::remove_dir_all(&self.dir) {
+                warn!("Failed to remove {:?}: {err}", self.dir);
+            }
+        }
+    }
 }
 
 impl Importer {
@@ -35,11 +59,16 @@ impl Importer {
                 .map(char::from)
                 .collect::<String>()
         );
+        let tmp_media_guard = TmpMediaGuard {
+            dir: media_path.join(&current_media_subpath),
+        };
+
         Self {
             conn,
             media_path,
             skip_media,
             current_media_subpath,
+            _tmp_media_guard: tmp_media_guard,
         }
     }
 
@@ -336,6 +365,39 @@ mod tests {
         let mut importer = Importer::new(conn, dir.path().join("media"), true);
         let err = importer.import(&txt).unwrap_err();
         assert!(err.to_string().contains("unsupported archive format"));
+    }
+
+    #[test]
+    fn import_without_actor_json_removes_temporary_media() {
+        let dir = tempfile::tempdir().unwrap();
+        let media_path = dir.path().join("media");
+        fs::create_dir_all(&media_path).unwrap();
+        let tar_path = dir.path().join("no-actor.tar");
+        fs::write(
+            &tar_path,
+            raw_tar_with_entry("media_attachments/files/x.jpg", b"data"),
+        )
+        .unwrap();
+
+        let conn = crate::db::open_in_memory().unwrap();
+        let mut importer = Importer::new(conn, media_path.clone(), false);
+        importer.import(&tar_path).unwrap();
+        drop(importer);
+
+        assert_eq!(
+            count_files(&media_path),
+            0,
+            "media extracted without an actor.json must not be left behind"
+        );
+        let leftovers: Vec<_> = fs::read_dir(&media_path)
+            .unwrap()
+            .filter_map(std::result::Result::ok)
+            .map(|entry| entry.file_name())
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "temporary media directory should be removed, found {leftovers:?}"
+        );
     }
 
     #[test]
