@@ -1,18 +1,31 @@
 use anyhow::{anyhow, bail, Result};
+use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::{
-    fs::File,
-    io::{copy, Cursor},
-};
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::Duration;
+use tokio::io::AsyncWriteExt;
 use tokio::sync::Notify;
 use tokio::task::JoinSet;
 use url::Url;
 
 static DEFAULT_CONCURRENCY: usize = 4;
+
+/// A stalled server should not hold a worker slot forever, and a slow server
+/// should not be mistaken for a dead one on a large file (#51).
+const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const DOWNLOAD_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// One client for every download, so connections and TLS sessions are reused
+/// instead of rebuilt per task (#51).
+static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
+    reqwest::ClientBuilder::new()
+        .connect_timeout(DOWNLOAD_CONNECT_TIMEOUT)
+        .build()
+        .expect("failed to build the HTTP client for downloads")
+});
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,8 +37,7 @@ pub struct DownloadTask {
 impl DownloadTask {
     async fn execute(self) -> Result<DownloadTask> {
         // todo: download with progress narration? https://gist.github.com/giuliano-oliveira/4d11d6b3bb003dba3a1b53f43d81b30d
-        let client = reqwest::ClientBuilder::new().build()?;
-        let response = client
+        let response = CLIENT
             .get(self.url.clone())
             .send()
             .await?
@@ -34,10 +46,17 @@ impl DownloadTask {
         let file_parent_path = self.destination.parent().ok_or(anyhow!("no parent path"))?;
         fs::create_dir_all(file_parent_path)?;
 
-        let mut file = File::create(&self.destination)?;
-        let mut content = Cursor::new(response.bytes().await?);
-
-        copy(&mut content, &mut file)?;
+        // Stream the body to disk instead of buffering it in memory (#51).
+        let mut file = tokio::fs::File::create(&self.destination).await?;
+        let mut stream = response.bytes_stream();
+        loop {
+            let next = tokio::time::timeout(DOWNLOAD_IDLE_TIMEOUT, stream.next())
+                .await
+                .map_err(|_| anyhow!("download of {} stalled", self.url))?;
+            let Some(chunk) = next else { break };
+            file.write_all(&chunk?).await?;
+        }
+        file.flush().await?;
 
         Ok(self)
     }
@@ -257,6 +276,35 @@ mod tests {
             destination: blocker.join("child/out.txt"),
         };
         assert!(task.execute().await.is_err());
+        Ok(())
+    }
+
+    #[test(tokio::test)]
+    async fn execute_streams_a_multi_chunk_body_to_disk() -> Result<()> {
+        let chunk = vec![b'x'; 64 * 1024];
+        let mut server = mockito::Server::new();
+        let m = server
+            .mock("GET", "/big")
+            .with_status(200)
+            .with_chunked_body(move |writer| {
+                for _ in 0..16 {
+                    writer.write_all(&chunk)?;
+                }
+                Ok(())
+            });
+        m.create();
+
+        let dir = tempfile::tempdir()?;
+        let destination = dir.path().join("big.bin");
+        DownloadTask {
+            url: Url::parse(&server.url())?.join("/big")?,
+            destination: destination.clone(),
+        }
+        .execute()
+        .await?;
+
+        let written = fs::metadata(&destination)?;
+        assert_eq!(written.len(), 16 * 64 * 1024);
         Ok(())
     }
 
