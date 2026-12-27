@@ -79,10 +79,6 @@ impl<'a> Activities<'a> {
         Ok(())
     }
 
-    pub fn import_many<T: Serialize + WhichActivitySchema>(&self, activities: &[T]) -> Result<()> {
-        self.import_in_batches(activities.len(), |index| self.import(&activities[index]))
-    }
-
     // Import items in page-sized transactions.
     //
     // Each page uses an RAII transaction, so an early `?` return rolls the
