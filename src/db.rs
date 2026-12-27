@@ -79,9 +79,92 @@ fn prepare_test_conn(mut conn: Connection) -> Result<Connection> {
 mod tests {
     use super::*;
     use crate::db::activities::Activities;
+    use rusqlite::config::DbConfig;
+    use rusqlite::params;
 
     const ACTIVITY_WITH_ATTACHMENT: &str =
         include_str!("./resources/test/activity-with-attachment.json");
+    const LEGACY_STATUS: &str =
+        include_str!("./resources/test/mastodon-status-with-attachment-legacy.json");
+    /// Number of migrations that predate the 2024-04-14 rebuild of `activities`,
+    /// which is the point a legacy Mastodon status has to survive.
+    const MIGRATIONS_BEFORE_REBUILD: usize = 6;
+
+    #[test]
+    fn migrations_validate() -> Result<()> {
+        MIGRATIONS.validate()?;
+        Ok(())
+    }
+
+    /// The migration SQL must not depend on SQLite's legacy double-quoted
+    /// string fallback. Turning DQS off makes any remaining double-quoted
+    /// literal fail as an unknown identifier.
+    #[test]
+    fn migrations_apply_with_dqs_disabled() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DQS_DDL, false)?;
+        conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DQS_DML, false)?;
+        rusqlite::vtab::array::load_module(&conn)?;
+
+        MIGRATIONS.to_latest(&mut conn)?;
+
+        conn.execute(
+            "INSERT INTO activities (json) VALUES (?1)",
+            params![ACTIVITY_WITH_ATTACHMENT],
+        )?;
+        let (id, is_public, day): (String, i64, String) = conn.query_row(
+            "SELECT id, isPublic, publishedYearMonthDay FROM activities",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        assert_eq!(
+            id,
+            "https://hackers.town/users/lmorchard/statuses/106502605909434719/activity"
+        );
+        assert_eq!(is_public, 1);
+        assert_eq!(day, "2021/07/01");
+        Ok(())
+    }
+
+    /// A database written before the 2024 rebuild stores Mastodon statuses with
+    /// a `megalodon::entities::Status` schema. The rebuild has to keep those
+    /// rows and give them an ActivityPub-shaped id.
+    #[test]
+    fn legacy_status_rows_survive_the_rebuild() -> Result<()> {
+        let mut conn = Connection::open_in_memory()?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        rusqlite::vtab::array::load_module(&conn)?;
+        MIGRATIONS.to_version(&mut conn, MIGRATIONS_BEFORE_REBUILD)?;
+
+        conn.execute(
+            "INSERT INTO activities (schema, json) VALUES (?1, ?2)",
+            params!["megalodon::entities::Status", LEGACY_STATUS],
+        )?;
+        conn.execute(
+            "INSERT INTO activities (schema, json) VALUES (?1, ?2)",
+            params![
+                "fossilizer::activitystreams::Activity",
+                ACTIVITY_WITH_ATTACHMENT
+            ],
+        )?;
+
+        MIGRATIONS.to_latest(&mut conn)?;
+
+        let legacy: serde_json::Value = serde_json::from_str(LEGACY_STATUS)?;
+        let expected_legacy_id = format!("{}/activity", legacy["uri"].as_str().unwrap());
+        let (id, schema, is_public): (String, String, i64) = conn.query_row(
+            "SELECT id, schema, isPublic FROM activities WHERE json = ?1",
+            params![LEGACY_STATUS],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        assert_eq!(id, expected_legacy_id);
+        assert_eq!(schema, "megalodon::entities::Status");
+        assert_eq!(is_public, 1);
+
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM activities", [], |row| row.get(0))?;
+        assert_eq!(count, 2);
+        Ok(())
+    }
 
     #[test]
     fn in_memory_helper_runs_migrations_and_derives_columns() -> Result<()> {

@@ -18,7 +18,7 @@ ALTER TABLE activities DROP COLUMN publishedYearMonthDay;
 -- add revised generated columns to accomodate mastodon status JSON
 ALTER TABLE activities
 ADD COLUMN isPublic INTEGER GENERATED ALWAYS AS (
-        json_extract(json, "$.visibility") == 'public'
+        json_extract(json, '$.visibility') == 'public'
         or like(
             '%https://www.w3.org/ns/activitystreams#Public%',
             json_extract(json, '$.to')
@@ -31,43 +31,43 @@ ADD COLUMN isPublic INTEGER GENERATED ALWAYS AS (
 ALTER TABLE activities
 ADD COLUMN published DATETIME GENERATED ALWAYS AS (
         coalesce(
-            json_extract(json, "$.published"),
-            json_extract(json, "$.created_at")
+            json_extract(json, '$.published'),
+            json_extract(json, '$.created_at')
         )
     ) VIRTUAL;
 ALTER TABLE activities
 ADD COLUMN publishedYear DATETIME GENERATED ALWAYS AS (
         strftime(
-            "%Y",
+            '%Y',
             coalesce(
-                json_extract(json, "$.published"),
-                json_extract(json, "$.created_at")
+                json_extract(json, '$.published'),
+                json_extract(json, '$.created_at')
             )
         )
     ) VIRTUAL;
 ALTER TABLE activities
 ADD COLUMN publishedYearMonth DATETIME GENERATED ALWAYS AS (
         strftime(
-            "%Y/%m",
+            '%Y/%m',
             coalesce(
-                json_extract(json, "$.published"),
-                json_extract(json, "$.created_at")
+                json_extract(json, '$.published'),
+                json_extract(json, '$.created_at')
             )
         )
     ) VIRTUAL;
 ALTER TABLE activities
 ADD COLUMN publishedYearMonthDay DATETIME GENERATED ALWAYS AS (
         strftime(
-            "%Y/%m/%d",
+            '%Y/%m/%d',
             coalesce(
-                json_extract(json, "$.published"),
-                json_extract(json, "$.created_at")
+                json_extract(json, '$.published'),
+                json_extract(json, '$.created_at')
             )
         )
     ) VIRTUAL;
 -- all JSON added until now should be an activitystreams Activity
 ALTER TABLE activities
-ADD COLUMN schema TEXT DEFAULT "fossilizer::activitystreams::Activity";
+ADD COLUMN schema TEXT DEFAULT 'fossilizer::activitystreams::Activity';
 -- re-add the lookup indexes
 CREATE INDEX idx_activities_by_ispublic ON activities(isPublic);
 CREATE INDEX idx_activities_by_publishedYearMonthDay ON activities(publishedYearMonthDay, isPublic);
