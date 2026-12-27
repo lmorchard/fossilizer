@@ -16,5 +16,9 @@ data_path = "data"
 # Theme name under <data_path>/themes.
 theme = "default"
 
+# Log level: error, warn, info, debug, or trace. The --quiet, --verbose, and
+# --debug flags override it, and RUST_LOG overrides both.
+log_level = "info"
+
 # Mastodon access token. Prefer APP_MASTODON_ACCESS_TOKEN over storing it here.
 # mastodon_access_token = "..."
