@@ -6,15 +6,15 @@
   <div class="header">
     <h3 class="published" id="anchor-{{ activity.id | sha256 }}">
       {%- if "Create" == activity.type and "Note" == object.type -%}
-        <a href="{{ object.url }}" target="_blank"><time is="formatted-time" data-pagefind-meta="title" datetime="{{ activity.published }}" title="{{ activity.published }}">{{ activity.published }}</time></a>
+        <a href="{{ object.url | safeurl | safe }}" target="_blank"><time is="formatted-time" data-pagefind-meta="title" datetime="{{ activity.published }}" title="{{ activity.published }}">{{ activity.published }}</time></a>
       {%- else -%}
         <time is="formatted-time" data-pagefind-meta="title" datetime="{{ activity.published }}" title="{{ activity.published }}">{{ activity.published }}</time>
       {%- endif -%}
       <a href="#anchor-{{ activity.id | sha256 }}">#</a>
     </h3>
     <div class="title">{{ actor.name }}</div>
-    <div class="subtitle">@<a href="{{ actor.url | safe }}" target="_blank">{{ actor.url }}</a></div>
-    <a class="avatar" href="{{ actor.url | safe }}" target="_blank"><img src="{{ media_root | safe}}/{{ actor.icon.url | safe }}" width="48" height="48" /></a>
+    <div class="subtitle">@<a href="{{ actor.url | safeurl | safe }}" target="_blank">{{ actor.url }}</a></div>
+    <a class="avatar" href="{{ actor.url | safeurl | safe }}" target="_blank"><img src="{{ media_root | safe}}/{{ actor.icon.url }}" width="48" height="48" /></a>
   </div>
   <div class="body">
     <div class="text">
@@ -56,7 +56,7 @@
               {%- elif attachment.mediaType is starting_with("image/") -%}
                 <img class="lazy-load" data-src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" />
               {%- else -%}
-                <span class="attachment-link">{{ attachment.mediaType }}</span>
+                <span class="attachment-link">{{ attachment.mediaType | safe }}</span>
               {%- endif -%}
             </a>
           </media-lightbox-item>

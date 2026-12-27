@@ -34,6 +34,7 @@ pub fn init(config: &AppConfig) -> Result<Tera> {
 
     tera.register_filter("sha256", filter_sha256);
     tera.register_filter("urlpath", filter_urlpath);
+    tera.register_filter("safeurl", filter_safeurl);
 
     Ok(tera)
 }
@@ -51,6 +52,23 @@ pub fn filter_urlpath(value: &Value, _: &HashMap<String, Value>) -> tera::Result
         .and_then(|base| base.join(s.as_str()))
         .map_err(tera::Error::msg)?;
     Ok(to_value(url.path()).unwrap())
+}
+
+/// Keep an absolute http(s) URL, or produce an empty string.
+///
+/// Remote actors and attachments supply URLs that end up in `href` and `src`
+/// attributes. Autoescaping alone stops attribute breakout, but not a scheme
+/// such as `javascript:`; only http and https survive here (#50).
+pub fn filter_safeurl(value: &Value, _: &HashMap<String, Value>) -> tera::Result<Value> {
+    let s = try_get_value!("filter_safeurl", "value", String, value);
+    // Return the parsed URL's own serialization rather than the raw input:
+    // url::Url percent-encodes quotes and angle brackets, so the result cannot
+    // break out of an attribute even though the templates mark it safe.
+    let safe = match Url::parse(s.as_str()) {
+        Ok(url) if matches!(url.scheme(), "http" | "https") => url.to_string(),
+        _ => String::new(),
+    };
+    Ok(to_value(safe).unwrap())
 }
 
 pub fn render_to_file(
@@ -109,6 +127,66 @@ mod tests {
             media_type: media_type.into(),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn safeurl_keeps_http_and_https_only() -> anyhow::Result<()> {
+        let cases: Vec<(serde_json::Value, &str)> = vec![
+            (
+                serde_json::json!("https://mastodon.social/@x"),
+                "https://mastodon.social/@x",
+            ),
+            (
+                serde_json::json!("http://example.com/a?b=1&c=2"),
+                "http://example.com/a?b=1&c=2",
+            ),
+            (serde_json::json!("javascript:alert(1)"), ""),
+            (serde_json::json!("data:text/html,<b>x</b>"), ""),
+            (serde_json::json!("media/relative/path"), ""),
+            (serde_json::json!(""), ""),
+            // Quotes and angle brackets are percent-encoded by the parser, so a
+            // validated URL cannot close the attribute it lands in.
+            (
+                serde_json::json!("https://example.com/\"><script>"),
+                "https://example.com/%22%3E%3Cscript%3E",
+            ),
+        ];
+        for (input, expected) in cases {
+            let got = super::filter_safeurl(&input, &std::collections::HashMap::new())?;
+            assert_eq!(got, serde_json::json!(expected), "input {input}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn remote_actor_with_an_unsafe_url_gets_no_href() -> anyhow::Result<()> {
+        let config = AppConfig {
+            theme: "default".to_string(),
+            ..Default::default()
+        };
+        let tera = init(&config)?;
+
+        let mut activity: Activity = serde_json::from_str(JSON_ACTIVITY_WITH_ATTACHMENT)?;
+        let mut actor: Actor = serde_json::from_str(JSON_ACTOR)?;
+        actor.url = "javascript:alert(1)".to_string();
+        activity.actor = IdOrObject::Object(actor);
+
+        let mut context = tera::Context::new();
+        context.insert("site_root", "../..");
+        context.insert("activity", &activity);
+        let rendered = tera.render("activity.html", &context)?;
+
+        // The URL may still appear as escaped text; what must not happen is an
+        // href or src carrying the scheme.
+        assert!(
+            !rendered.contains("href=\"javascript:") && !rendered.contains("src=\"javascript:"),
+            "scheme leaked into an attribute: {rendered}"
+        );
+        assert!(
+            rendered.contains("href=\"\" target=\"_blank\""),
+            "guard missing: {rendered}"
+        );
+        Ok(())
     }
 
     #[test]
