@@ -17,8 +17,10 @@ impl<'a> Actors<'a> {
     pub fn import_actor<T: Serialize>(&self, actor: T) -> Result<()> {
         // todo: throw an error if id is null?
         let json_text = serde_json::to_string_pretty(&actor)?;
+        // Upsert rather than INSERT OR REPLACE: a replace deletes the row and
+        // inserts a new one, which rewrites created_at on every re-import.
         self.conn.execute(
-            "INSERT OR REPLACE INTO actors (json) VALUES (?1)",
+            "INSERT INTO actors (json) VALUES (?1) ON CONFLICT DO UPDATE SET json = excluded.json",
             params![json_text],
         )?;
         Ok(())
@@ -56,5 +58,37 @@ impl<'a> Actors<'a> {
             .into_iter()
             .map(|actor| (actor.id.clone(), actor))
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::open_in_memory;
+
+    /// Re-importing an actor updates its JSON without touching `created_at`.
+    #[test]
+    fn test_reimport_actor_keeps_created_at() -> Result<()> {
+        let conn = open_in_memory()?;
+        let actors = Actors::new(&conn);
+        let value: serde_json::Value =
+            serde_json::from_str(include_str!("../resources/test/actor-remote.json"))?;
+
+        actors.import_actor(&value)?;
+        conn.execute("UPDATE actors SET created_at = '2020-03-03 00:00:00'", [])?;
+
+        let mut edited = value.clone();
+        edited["summary"] = serde_json::json!("edited");
+        actors.import_actor(&edited)?;
+
+        let (count, created_at, summary): (i64, String, String) = conn.query_row(
+            "SELECT COUNT(*), MAX(created_at), MAX(json_extract(json, '$.summary')) FROM actors",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        assert_eq!(count, 1);
+        assert_eq!(created_at, "2020-03-03 00:00:00");
+        assert_eq!(summary, "edited");
+        Ok(())
     }
 }
