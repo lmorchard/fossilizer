@@ -64,8 +64,7 @@ fn guess_media_type(kind: &AttachmentType, url: &str) -> String {
         .split(['?', '#'])
         .next()
         .and_then(|path| path.rsplit_once('.'))
-        .map(|(_, extension)| extension.to_ascii_lowercase())
-        .unwrap_or_default();
+        .map_or_default(|(_, extension)| extension.to_ascii_lowercase());
 
     let by_extension = match extension.as_str() {
         "mp3" => Some("audio/mpeg"),
