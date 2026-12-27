@@ -66,12 +66,15 @@ impl<'a> Activities<'a> {
     pub fn import<T: Serialize + WhichActivitySchema>(&self, item: &T) -> Result<()> {
         let schema = item.which_activity_schema().to_string();
         let json_text = serde_json::to_string_pretty(&item)?;
+        // Upsert rather than INSERT OR REPLACE: a replace deletes the row and
+        // inserts a new one, which rewrites created_at on every re-import.
         let mut stmt = self.conn.prepare_cached(
             r"
-                INSERT OR REPLACE INTO activities
+                INSERT INTO activities
                 (schema, json)
                 VALUES
-                (?1, ?2)                
+                (?1, ?2)
+                ON CONFLICT DO UPDATE SET json = excluded.json, schema = excluded.schema
             ",
         )?;
         stmt.execute(params![schema, json_text])?;
@@ -108,9 +111,9 @@ impl<'a> Activities<'a> {
 
     pub fn import_activity<T: Serialize>(&self, activity: T) -> Result<()> {
         let json_text = serde_json::to_string_pretty(&activity)?;
-        let mut stmt = self
-            .conn
-            .prepare_cached("INSERT OR REPLACE INTO activities (json) VALUES (?1)")?;
+        let mut stmt = self.conn.prepare_cached(
+            "INSERT INTO activities (json) VALUES (?1) ON CONFLICT DO UPDATE SET json = excluded.json",
+        )?;
         stmt.execute(params![json_text])?;
 
         Ok(())
@@ -445,6 +448,69 @@ mod tests {
         let tx = conn.unchecked_transaction()?;
         tx.commit()?;
 
+        Ok(())
+    }
+
+    /// Re-importing the same activity updates its JSON without touching
+    /// `created_at`, so a row keeps the time it was first seen.
+    #[test]
+    fn test_reimport_activity_keeps_created_at() -> Result<()> {
+        let conn = open_in_memory()?;
+        let activities = Activities::new(&conn);
+        let value: serde_json::Value = serde_json::from_str(include_str!(
+            "../resources/test/activity-with-attachment.json"
+        ))?;
+
+        activities.import_activity(&value)?;
+        conn.execute(
+            "UPDATE activities SET created_at = '2020-01-01 00:00:00'",
+            [],
+        )?;
+
+        let mut edited = value.clone();
+        edited["object"]["content"] = serde_json::json!("edited");
+        activities.import_activity(&edited)?;
+
+        let (count, created_at, content, same_id): (i64, String, String, i64) = conn.query_row(
+            "SELECT COUNT(*), MAX(created_at), MAX(json_extract(json, '$.object.content')),
+                    MAX(id = ?1)
+             FROM activities",
+            params![value["id"].as_str().unwrap()],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )?;
+        assert_eq!(count, 1);
+        assert_eq!(created_at, "2020-01-01 00:00:00");
+        assert_eq!(content, "edited");
+        assert_eq!(same_id, 1);
+        Ok(())
+    }
+
+    /// The schema-carrying import path upserts too, so importing a status that
+    /// already exists keeps its original `created_at`.
+    #[test]
+    fn test_reimport_with_schema_keeps_created_at() -> Result<()> {
+        let conn = open_in_memory()?;
+        let activities = Activities::new(&conn);
+        let upgraded = upgrade_status_json(include_str!(
+            "../resources/test/mastodon-status-with-attachment-legacy.json"
+        ))?;
+        let status: megalodon::entities::Status = serde_json::from_str(&upgraded)?;
+
+        activities.import(&status)?;
+        conn.execute(
+            "UPDATE activities SET created_at = '2020-02-02 00:00:00'",
+            [],
+        )?;
+        activities.import(&status)?;
+
+        let (count, created_at, schema): (i64, String, String) = conn.query_row(
+            "SELECT COUNT(*), MAX(created_at), MAX(schema) FROM activities",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )?;
+        assert_eq!(count, 1);
+        assert_eq!(created_at, "2020-02-02 00:00:00");
+        assert_eq!(schema, "megalodon::entities::Status");
         Ok(())
     }
 
