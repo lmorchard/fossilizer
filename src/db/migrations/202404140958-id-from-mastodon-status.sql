@@ -1,24 +1,24 @@
 CREATE TABLE new_activities (
-  schema TEXT DEFAULT "fossilizer::activitystreams::Activity",
+  schema TEXT DEFAULT 'fossilizer::activitystreams::Activity',
   json TEXT,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   -- try to munge together an id column from Mastodon status properties which matches activitypub export
   id TEXT GENERATED ALWAYS AS (
     iif(
-      schema == "megalodon::entities::Status",
+      schema == 'megalodon::entities::Status',
       iif(
         json_extract(json, '$.reblog') is not null,
         json_extract(json, '$.uri'),
-        json_extract(json, '$.uri') || "/activity"
+        json_extract(json, '$.uri') || '/activity'
       ),
-      json_extract(json, "$.id")
+      json_extract(json, '$.id')
     )
   ) VIRTUAL UNIQUE,
   objectType TEXT GENERATED ALWAYS AS (
     json_extract(json, '$.object.type')
   ) VIRTUAL,
   isPublic INTEGER GENERATED ALWAYS AS (
-    json_extract(json, "$.visibility") == 'public'
+    json_extract(json, '$.visibility') == 'public'
     or like(
       '%https://www.w3.org/ns/activitystreams#Public%',
       json_extract(json, '$.to')
@@ -30,34 +30,34 @@ CREATE TABLE new_activities (
   ) VIRTUAL,
   published DATETIME GENERATED ALWAYS AS (
     coalesce(
-      json_extract(json, "$.published"),
-      json_extract(json, "$.created_at")
+      json_extract(json, '$.published'),
+      json_extract(json, '$.created_at')
     )
   ) VIRTUAL,
   publishedYear DATETIME GENERATED ALWAYS AS (
     strftime(
-      "%Y",
+      '%Y',
       coalesce(
-        json_extract(json, "$.published"),
-        json_extract(json, "$.created_at")
+        json_extract(json, '$.published'),
+        json_extract(json, '$.created_at')
       )
     )
   ) VIRTUAL,
   publishedYearMonth DATETIME GENERATED ALWAYS AS (
     strftime(
-      "%Y/%m",
+      '%Y/%m',
       coalesce(
-        json_extract(json, "$.published"),
-        json_extract(json, "$.created_at")
+        json_extract(json, '$.published'),
+        json_extract(json, '$.created_at')
       )
     )
   ) VIRTUAL,
   publishedYearMonthDay DATETIME GENERATED ALWAYS AS (
     strftime(
-      "%Y/%m/%d",
+      '%Y/%m/%d',
       coalesce(
-        json_extract(json, "$.published"),
-        json_extract(json, "$.created_at")
+        json_extract(json, '$.published'),
+        json_extract(json, '$.created_at')
       )
     )
   ) VIRTUAL
