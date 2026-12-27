@@ -54,13 +54,21 @@
           {%- if attachment.mediaType is starting_with("video/") -%}
             <div class="video-card">
               <video controls title="{{ attachment.name }}" loop>
-                <source src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" type="video/mp4" />
+                <source src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" type="{{ attachment.mediaType | safe }}" />
               </video>
             </div>
-          {%- else -%}
+          {%- elif attachment.mediaType is starting_with("audio/") -%}
+            <div class="audio-card">
+              <audio controls title="{{ attachment.name }}" preload="none">
+                <source src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" type="{{ attachment.mediaType | safe }}" />
+              </audio>
+            </div>
+          {%- elif attachment.mediaType is starting_with("image/") -%}
             <a class="photo-card" href="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" title="{{ attachment.name }}" target="_blank" rel="noopener">
               <img class="photo-thumb" src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" alt="{{ attachment.name }}" loading="lazy" />
             </a>
+          {%- else -%}
+            <a class="attachment-link" href="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" title="{{ attachment.name }}" target="_blank" rel="noopener">{{ attachment.mediaType }}</a>
           {%- endif -%}
         {%- endfor -%}
       </div>

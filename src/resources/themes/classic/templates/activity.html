@@ -47,10 +47,16 @@
             <a href="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" title="{{ attachment.name }}" target="_blank">
               {%- if attachment.mediaType is starting_with("video/") -%}
                 <video controls title="{{ attachment.name }}" loop>
-                  <source src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" type="video/mp4" />
+                  <source src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" type="{{ attachment.mediaType | safe }}" />
                 </video>
-              {%- else -%}
+              {%- elif attachment.mediaType is starting_with("audio/") -%}
+                <audio controls title="{{ attachment.name }}" preload="none">
+                  <source src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" type="{{ attachment.mediaType | safe }}" />
+                </audio>
+              {%- elif attachment.mediaType is starting_with("image/") -%}
                 <img class="lazy-load" data-src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" />
+              {%- else -%}
+                <span class="attachment-link">{{ attachment.mediaType }}</span>
               {%- endif -%}
             </a>
           </media-lightbox-item>

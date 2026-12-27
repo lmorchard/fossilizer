@@ -56,6 +56,46 @@ impl Attachment {
     }
 }
 
+/// Derive a media type from the Mastodon attachment type plus the file
+/// extension. The API does not send a mime type, and the templates need one to
+/// decide between image, video, and audio rendering (#58).
+fn guess_media_type(kind: &AttachmentType, url: &str) -> String {
+    let extension = url
+        .split(['?', '#'])
+        .next()
+        .and_then(|path| path.rsplit_once('.'))
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let by_extension = match extension.as_str() {
+        "mp3" => Some("audio/mpeg"),
+        "oga" | "ogg" => Some("audio/ogg"),
+        "wav" => Some("audio/wav"),
+        "m4a" | "mp4" if kind == &AttachmentType::Audio => Some("audio/mp4"),
+        "flac" => Some("audio/flac"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "png" => Some("image/png"),
+        "gif" => Some("image/gif"),
+        "webp" => Some("image/webp"),
+        "avif" => Some("image/avif"),
+        "mp4" | "m4v" => Some("video/mp4"),
+        "webm" => Some("video/webm"),
+        "mov" => Some("video/quicktime"),
+        _ => None,
+    };
+    if let Some(media_type) = by_extension {
+        return media_type.to_string();
+    }
+
+    match kind {
+        AttachmentType::Audio => "audio/mpeg",
+        AttachmentType::Image => "image/jpeg",
+        AttachmentType::Video | AttachmentType::Gifv => "video/mp4",
+        AttachmentType::Unknown => "application/octet-stream",
+    }
+    .to_string()
+}
+
 impl From<megalodon::entities::Attachment> for Attachment {
     fn from(attachment: megalodon::entities::Attachment) -> Self {
         // todo: make this access less awkward? 😅
@@ -64,26 +104,7 @@ impl From<megalodon::entities::Attachment> for Attachment {
         let width = meta_original.and_then(|original| original.width);
         let height = meta_original.and_then(|original| original.height);
 
-        /*
-            Convert from Mastodon media type to mime-type as expected in ActivityPub
-            https://docs.joinmastodon.org/entities/MediaAttachment/#type
-
-            unknown = unsupported or unrecognized file type
-            image = Static image
-            gifv = Looping, soundless animation
-            video = Video clip
-            audio = Audio track
-
-            these are very stupid mime-type conversions, mainly to make the static site templates happy
-            should be okay, though, since we're not persisting this and will re-generate from raw JSON if we improve later
-        */
-        let media_type = match attachment.r#type {
-            AttachmentType::Audio => "audio/mp3",
-            AttachmentType::Image => "image/png",
-            AttachmentType::Video | AttachmentType::Gifv => "video/mp4",
-            AttachmentType::Unknown => "unknown",
-        }
-        .to_string();
+        let media_type = guess_media_type(&attachment.r#type, &attachment.url);
 
         Self {
             // todo use Image based on attachment.type?
@@ -507,6 +528,41 @@ mod tests {
             Path::new("media/acc0bb231a7a2757c7e5c63aa68ce3cdbcfd32a43eb67a6bdedffe173c721184/system/accounts/headers/000/136/533/original/60af00520bbf3704.jpg"),
         );
         Ok(())
+    }
+
+    #[test]
+    fn test_guess_media_type_uses_extension_and_kind() {
+        use megalodon::entities::attachment::AttachmentType;
+
+        assert_eq!(
+            guess_media_type(&AttachmentType::Audio, "https://x/a/track.mp3"),
+            "audio/mpeg"
+        );
+        assert_eq!(
+            guess_media_type(&AttachmentType::Audio, "https://x/a/track.m4a"),
+            "audio/mp4"
+        );
+        assert_eq!(
+            guess_media_type(&AttachmentType::Video, "https://x/a/clip.mp4"),
+            "video/mp4"
+        );
+        assert_eq!(
+            guess_media_type(&AttachmentType::Gifv, "https://x/a/clip.webm"),
+            "video/webm"
+        );
+        assert_eq!(
+            guess_media_type(&AttachmentType::Image, "https://x/a/photo.jpg?x=1"),
+            "image/jpeg"
+        );
+        // No usable extension: fall back to the attachment kind.
+        assert_eq!(
+            guess_media_type(&AttachmentType::Audio, "https://x/a/track"),
+            "audio/mpeg"
+        );
+        assert_eq!(
+            guess_media_type(&AttachmentType::Unknown, "https://x/a/blob"),
+            "application/octet-stream"
+        );
     }
 
     #[test]
