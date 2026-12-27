@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{anyhow, Result};
 use megalodon;
 use megalodon::entities::attachment::AttachmentType;
 use serde::{Deserialize, Serialize};
@@ -33,10 +33,26 @@ impl Attachment {
         let attachment_url = Url::parse(&actor.id)?.join(&self.url)?;
         let attachment_path = attachment_url.path();
 
+        // Instances prefix media paths differently: /system/media_attachments,
+        // a host-derived folder such as /mastohackerstown/media_attachments, or
+        // a bare media_attachments/... (#36). Keep only the part from a known
+        // media root so downloads and rendered URLs agree.
+        let components: Vec<&str> = attachment_path
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .collect();
+        let start = components
+            .iter()
+            .position(|part| {
+                *part == "system" || *part == "media_attachments" || *part == "custom_emojis"
+            })
+            .ok_or_else(|| anyhow!("no media path in attachment url {:?}", self.url))?;
+        let relative_path: PathBuf = components[start..].iter().collect();
+
         Ok(PathBuf::new()
             .join(dest_path)
             .join(id_hash)
-            .join(&attachment_path[1..]))
+            .join(relative_path))
     }
 }
 
@@ -510,12 +526,31 @@ mod tests {
             .collect();
 
         let expected = vec![
-            Path::new("media/acc0bb231a7a2757c7e5c63aa68ce3cdbcfd32a43eb67a6bdedffe173c721184/users/media_attachments/files/002/337/518/original/ebbb5d342877102f.jpg"),
-            Path::new("media/acc0bb231a7a2757c7e5c63aa68ce3cdbcfd32a43eb67a6bdedffe173c721184/users/media_attachments/files/002/337/520/original/63a81769839a7ef6.jpg"),
+            Path::new("media/acc0bb231a7a2757c7e5c63aa68ce3cdbcfd32a43eb67a6bdedffe173c721184/media_attachments/files/002/337/518/original/ebbb5d342877102f.jpg"),
+            Path::new("media/acc0bb231a7a2757c7e5c63aa68ce3cdbcfd32a43eb67a6bdedffe173c721184/media_attachments/files/002/337/520/original/63a81769839a7ef6.jpg"),
             Path::new("media/acc0bb231a7a2757c7e5c63aa68ce3cdbcfd32a43eb67a6bdedffe173c721184/system/custom_emojis/images/000/043/882/original/5cd6640bb919cf64.png"),
         ];
 
         assert_eq!(result, expected);
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_attachment_path_strips_host_derived_prefix() -> Result<()> {
+        // Reported on #36: an export from a new instance prefixed media paths
+        // with the host name minus dots.
+        let actor: Actor = serde_json::from_str(JSON_REMOTE_ACTOR)?;
+        let media_path = PathBuf::new().join("media");
+        let attachment = Attachment {
+            url: "mastohackerstown/media_attachments/files/114/334/664/463/667/105/original/83ec1c071295d91a.jpeg".into(),
+            ..Default::default()
+        };
+
+        assert_eq!(
+            attachment.local_media_path(&media_path, &actor)?,
+            Path::new("media/acc0bb231a7a2757c7e5c63aa68ce3cdbcfd32a43eb67a6bdedffe173c721184/media_attachments/files/114/334/664/463/667/105/original/83ec1c071295d91a.jpeg"),
+        );
 
         Ok(())
     }
