@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["IdOrObject"],"static":["CONTENT_TYPE","PUBLIC_ID"],"struct":["Activity","Actor","Attachment","Object","OrderedCollection","OrderedCollectionPage","Outbox","PublicKey","Tag"],"trait":["Attachments","OrderedItems"]};
+window.SIDEBAR_ITEMS = {"enum":["IdOrObject"],"fn":["sanitize_remote_html"],"static":["CONTENT_TYPE","PUBLIC_ID"],"struct":["Activity","Actor","Attachment","Object","OrderedCollection","OrderedCollectionPage","Outbox","PublicKey","Tag"],"trait":["Attachments","OrderedItems"]};
