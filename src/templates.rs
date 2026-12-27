@@ -71,34 +71,74 @@ pub fn render_to_file(
 
 #[cfg(test)]
 mod tests {
-    /* TODO: get this test passing on windows-x86_64?
-    use super::*;
-    use std::{error::Error, path::Path};
-
-    use crate::activitystreams::{Activity, Actor, IdOrObject};
+    use super::init;
+    use crate::activitystreams::{Activity, Actor, Attachment, IdOrObject};
+    use crate::config::AppConfig;
 
     const JSON_ACTIVITY_WITH_ATTACHMENT: &str =
         include_str!("./resources/test/activity-with-attachment.json");
-
     const JSON_ACTOR: &str = include_str!("./resources/test/actor.json");
 
-    #[test]
-    fn test_activity_template_with_attachment() -> Result<()> {
-        config::init(&Path::new("./resources/default_config.toml"))?;
-        let tera = init()?;
+    // Renders the embedded default theme through one attachment, so the
+    // image/video/audio branches are exercised without depending on files on
+    // disk. The old disabled test needed a checkout-relative config path.
+    fn render_attachment(attachment: Attachment) -> anyhow::Result<String> {
+        let config = AppConfig {
+            theme: "default".to_string(),
+            ..Default::default()
+        };
+        let tera = init(&config)?;
 
         let mut activity: Activity = serde_json::from_str(JSON_ACTIVITY_WITH_ATTACHMENT)?;
         let actor: Actor = serde_json::from_str(JSON_ACTOR)?;
         activity.actor = IdOrObject::Object(actor);
+        if let IdOrObject::Object(object) = &mut activity.object {
+            object.attachment = vec![attachment];
+        }
 
         let mut context = tera::Context::new();
         context.insert("site_root", "../..");
         context.insert("activity", &activity);
+        Ok(tera.render("activity.html", &context)?)
+    }
 
-        let rendered_source = tera.render("activity.html", &context)?;
-        println!("RENDERED {rendered_source}");
+    fn attachment(media_type: &str) -> Attachment {
+        Attachment {
+            type_field: "Document".into(),
+            url: "media_attachments/files/a/file".into(),
+            media_type: media_type.into(),
+            ..Default::default()
+        }
+    }
 
+    #[test]
+    fn activity_template_renders_audio_attachments() -> anyhow::Result<()> {
+        let rendered = render_attachment(attachment("audio/mpeg"))?;
+        assert!(
+            rendered.contains("<audio controls"),
+            "audio element: {rendered}"
+        );
+        assert!(rendered.contains(r#"type="audio/mpeg""#));
+        assert!(!rendered.contains(r#"<img class="photo-thumb""#));
         Ok(())
     }
-    */
+
+    #[test]
+    fn activity_template_renders_video_attachments_with_their_mime_type() -> anyhow::Result<()> {
+        let rendered = render_attachment(attachment("video/webm"))?;
+        assert!(rendered.contains("<video controls"));
+        assert!(rendered.contains(r#"type="video/webm""#));
+        Ok(())
+    }
+
+    #[test]
+    fn activity_template_renders_images_and_links_unknown_media() -> anyhow::Result<()> {
+        let image = render_attachment(attachment("image/jpeg"))?;
+        assert!(image.contains(r#"<img class="photo-thumb""#));
+
+        let other = render_attachment(attachment("application/octet-stream"))?;
+        assert!(other.contains(r#"class="attachment-link""#));
+        assert!(!other.contains(r#"<img class="photo-thumb""#));
+        Ok(())
+    }
 }
