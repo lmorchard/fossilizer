@@ -9,6 +9,29 @@ use url::Url;
 pub static PUBLIC_ID: &str = "https://www.w3.org/ns/activitystreams#Public";
 pub static CONTENT_TYPE: &str = "application/activity+json";
 
+/// Sanitize remote-authored HTML before the templates render it verbatim.
+///
+/// Mastodon cleans its own HTML, but boosts and quotes come from any server on
+/// the fediverse. Ammonia keeps a known-good element and attribute allowlist and
+/// drops scripts, event handlers, and unsafe URL schemes, so the `| safe`
+/// filter in the themes is backed by markup we have inspected (#50).
+pub fn sanitize_remote_html(html: &str) -> String {
+    ammonia::Builder::default()
+        .add_generic_attributes(["class"])
+        .link_rel(Some("noopener noreferrer"))
+        .clean(html)
+        .to_string()
+}
+
+/// True when a status author is on another server.
+///
+/// Local accounts carry a bare username in `acct`; remote accounts carry
+/// `user@domain`. Only remote documents need sanitizing: an archived account's
+/// own posts are trusted and keep their original markup.
+fn is_remote_account(acct: &str) -> bool {
+    acct.contains('@')
+}
+
 pub trait OrderedItems<TItem: Serialize> {
     fn ordered_items(&self) -> &Vec<TItem>;
 }
@@ -300,6 +323,8 @@ impl TryFrom<megalodon::entities::Status> for Activity {
         }
 
         // todo: better account for polls, retoots, etc?
+        let content_is_remote = is_remote_account(&status.account.acct);
+
         let activity_type_field = if status.reblog.is_some() {
             "Announce"
         } else {
@@ -324,7 +349,7 @@ impl TryFrom<megalodon::entities::Status> for Activity {
                                     .unwrap_or_else(|| quoted_status.uri.clone()),
                                 type_field: "Note".to_string(),
                                 published: quoted_status.created_at,
-                                content: Some(quoted_status.content.clone()),
+                                content: Some(sanitize_remote_html(&quoted_status.content)),
                                 summary: if quoted_status.spoiler_text.is_empty() {
                                     None
                                 } else {
@@ -350,7 +375,11 @@ impl TryFrom<megalodon::entities::Status> for Activity {
                 url: status.url.unwrap_or_else(|| status.uri.clone()),
                 type_field: "Note".to_string(),
                 published: status.created_at,
-                content: Some(status.content),
+                content: if content_is_remote {
+                    Some(sanitize_remote_html(&status.content))
+                } else {
+                    Some(status.content)
+                },
                 summary: if status.spoiler_text.is_empty() {
                     None
                 } else {
@@ -494,6 +523,73 @@ mod tests {
         assert_eq!(
             activity.actor.id().unwrap(),
             "https://mastodon.social/@lmorchard"
+        );
+    }
+
+    #[test]
+    fn test_sanitize_remote_html_drops_scripts_and_handlers() {
+        let cleaned = sanitize_remote_html(
+            r#"<p onmouseover="steal()">hi<script>alert(1)</script> <a href="javascript:evil()">x</a></p>"#,
+        );
+        assert!(!cleaned.contains("<script"), "script kept: {cleaned}");
+        assert!(!cleaned.contains("onmouseover"), "handler kept: {cleaned}");
+        assert!(!cleaned.contains("javascript:"), "scheme kept: {cleaned}");
+        assert!(cleaned.contains("<p>hi"), "paragraph lost: {cleaned}");
+    }
+
+    #[test]
+    fn test_sanitize_remote_html_keeps_ordinary_markup() {
+        let cleaned = sanitize_remote_html(
+            r#"<p>Hello <strong>world</strong> <a href="https://example.com/x">link</a></p>"#,
+        );
+        assert_eq!(
+            cleaned,
+            r#"<p>Hello <strong>world</strong> <a href="https://example.com/x" rel="noopener noreferrer">link</a></p>"#
+        );
+    }
+
+    #[test]
+    fn test_remote_status_content_is_sanitized() {
+        let mut value: serde_json::Value =
+            serde_json::from_str(JSON_MASTODON_STATUS_WITH_ATTACHMENT).unwrap();
+        value["account"]["acct"] = serde_json::Value::String("someone@elsewhere.social".into());
+        value["content"] = serde_json::Value::String("<p>hi<script>alert(1)</script></p>".into());
+        let status: megalodon::entities::Status = serde_json::from_value(value).unwrap();
+        let activity = Activity::try_from(status).unwrap();
+
+        let content = activity
+            .object
+            .object()
+            .unwrap()
+            .content
+            .as_deref()
+            .unwrap();
+        assert!(!content.contains("<script"), "script kept: {content}");
+        assert!(content.contains("<p>hi"), "paragraph lost: {content}");
+    }
+
+    #[test]
+    fn test_local_status_content_keeps_its_markup() {
+        // The archive owner's own posts are Mastodon-sanitized already and must
+        // render unchanged; only other servers' documents are re-sanitized.
+        let mut value: serde_json::Value =
+            serde_json::from_str(JSON_MASTODON_STATUS_WITH_ATTACHMENT).unwrap();
+        value["content"] = serde_json::Value::String(
+            "<p><span class=\"h-card\">hi</span> <a href=\"https://example.com\">x</a></p>".into(),
+        );
+        let status: megalodon::entities::Status = serde_json::from_value(value).unwrap();
+        let activity = Activity::try_from(status).unwrap();
+
+        let content = activity
+            .object
+            .object()
+            .unwrap()
+            .content
+            .as_deref()
+            .unwrap();
+        assert_eq!(
+            content,
+            "<p><span class=\"h-card\">hi</span> <a href=\"https://example.com\">x</a></p>"
         );
     }
 

@@ -7,16 +7,16 @@
   <header class="post-header">
     <div class="post-author">
       <div class="avatar-frame">
-        <img src="{{ media_root | safe }}/{{ actor.icon.url | safe }}" width="44" height="44" alt="{{ actor.name }}" loading="lazy" />
+        <img src="{{ media_root | safe }}/{{ actor.icon.url }}" width="44" height="44" alt="{{ actor.name }}" loading="lazy" />
       </div>
       <div class="author-meta">
         <span class="author-name">{{ actor.name }}</span>
-        <span class="author-handle">@<a href="{{ actor.url | safe }}" target="_blank" rel="noopener">{{ actor.url }}</a></span>
+        <span class="author-handle">@<a href="{{ actor.url | safeurl | safe }}" target="_blank" rel="noopener">{{ actor.url }}</a></span>
       </div>
     </div>
     <div class="post-meta">
       {%- if "Create" == activity.type and "Note" == object.type -%}
-        <a class="post-date" href="{{ object.url }}" target="_blank" rel="noopener" title="Original on Mastodon">{{ activity.published }} ↗</a>
+        <a class="post-date" href="{{ object.url | safeurl | safe }}" target="_blank" rel="noopener" title="Original on Mastodon">{{ activity.published }} ↗</a>
       {%- else -%}
         <span class="post-date">{{ activity.published }}</span>
       {%- endif -%}
@@ -68,7 +68,7 @@
               <img class="photo-thumb" src="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" alt="{{ attachment.name }}" loading="lazy" />
             </a>
           {%- else -%}
-            <a class="attachment-link" href="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" title="{{ attachment.name }}" target="_blank" rel="noopener">{{ attachment.mediaType }}</a>
+            <a class="attachment-link" href="{{ media_root | safe }}/{{ attachment.url | urlpath | safe }}" title="{{ attachment.name }}" target="_blank" rel="noopener">{{ attachment.mediaType | safe }}</a>
           {%- endif -%}
         {%- endfor -%}
       </div>
