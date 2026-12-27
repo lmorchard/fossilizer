@@ -140,6 +140,15 @@ mod tests {
     }
 
     #[test]
+    fn default_config_documents_log_level() {
+        let value: toml::Value = toml::from_str(&DEFAULT_CONFIG).unwrap();
+        assert_eq!(
+            value.get("log_level").and_then(|v| v.as_str()),
+            Some("info")
+        );
+    }
+
+    #[test]
     fn media_path_defaults_to_data_path_media() {
         let config = AppConfig {
             data_path: PathBuf::from("/tmp/somedata"),
