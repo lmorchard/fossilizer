@@ -20,7 +20,7 @@ jobs:
     name: Lint (fmt + clippy)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -35,6 +35,22 @@ jobs:
       - name: Run clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
+  # Dependency vulnerability check. Advisory-database noise and network
+  # flakiness must not block a merge, so this job reports and never fails
+  # the run.
+  audit:
+    name: Audit (cargo audit)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Check dependencies against the RustSec advisory database
+        run: cargo audit
+
   # Quick test for PRs - only Linux-x86_64
   test-pr:
     name: PR Quick Test - Linux-x86_64
@@ -42,7 +58,7 @@ jobs:
     needs: lint
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Cache cargo & target directories
         uses: Swatinem/rust-cache@v2
         with:
@@ -205,7 +221,7 @@ jobs:
           # - beta
           # - nightly
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Cache cargo & target directories
         uses: Swatinem/rust-cache@v2
         with:
@@ -250,7 +266,7 @@ jobs:
             github.ref == 'refs/tags/test-release' ||
             github.ref == 'refs/heads/main' )
       - name: Publish release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: fossilizer-${{ matrix.platform.os_name }}
           path: "fossilizer-*"
@@ -267,14 +283,14 @@ jobs:
             github.ref == 'refs/tags/test-release' ||
             github.ref == 'refs/heads/main' )
       - name: Publish GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           files: "fossilizer-*"
           body_path: Changes.md
         if: matrix.toolchain == 'stable' && startsWith( github.ref, 'refs/tags/v' )
       - name: Publish latest rolling release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
           name: Latest Build (main branch)

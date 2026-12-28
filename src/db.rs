@@ -11,6 +11,10 @@ pub mod actors;
 use crate::config::AppConfig;
 
 lazy_static! {
+    // Forward-only: every entry is `M::up`, there are no `down` steps, and
+    // rusqlite_migration tracks progress by count in `user_version`. An applied
+    // migration therefore never re-runs, and a fresh install runs only the
+    // current text. See "Database migrations" in docs/src/developers/README.md.
     // TODO: iterate through directory using rust_embed?
     static ref MIGRATIONS: Migrations<'static> = Migrations::new(vec![
         M::up(include_str!("./db/migrations/202306241304-init.sql")),
