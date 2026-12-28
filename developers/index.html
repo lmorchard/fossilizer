@@ -197,6 +197,27 @@
 <ul>
 <li><a href="../doc/fossilizer/index.html">Crate fossilizer</a></li>
 </ul>
+<h2 id="database-migrations"><a class="header" href="#database-migrations">Database migrations</a></h2>
+<p>Schema changes live in <code>src/db/migrations/</code> as <code>.sql</code> files and are registered in
+<code>MIGRATIONS</code> in <code>src/db.rs</code>. Every migration is <code>M::up</code>: <strong>migrations are
+forward-only</strong>. There are no <code>down</code> steps and no rollback path, so a mistake in
+a released migration has to be corrected by a later migration, not by reverting.</p>
+<p><code>rusqlite_migration</code> records progress in SQLite's <code>user_version</code> pragma, and
+only the count is stored. That has two consequences worth knowing before you
+edit a file:</p>
+<ul>
+<li>A migration that has already run is never re-run, so changing its text does
+not affect an existing database. It does affect a fresh install, which
+executes the current text.</li>
+<li>Because forward-only means old text can never be recovered, correcting an
+applied migration in place is acceptable when the correction is equivalent
+for a fresh install and harmless for an existing one — for example, quoting a
+JSON path literal that used to rely on double-quoted string fallback. Treat
+anything else as a new migration.</li>
+</ul>
+<p><code>src/db.rs</code> runs the migrations against a fresh in-memory database in tests
+(<code>migrations_apply_with_dqs_disabled</code>), so a fresh install executes exactly what
+the tests see.</p>
 <h2 id="odds--ends"><a class="header" href="#odds--ends">Odds &amp; Ends</a></h2>
 <ul>
 <li>
