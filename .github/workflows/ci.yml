@@ -35,13 +35,12 @@ jobs:
       - name: Run clippy
         run: cargo clippy --all-targets --locked -- -D warnings
 
-  # Dependency vulnerability check. Advisory-database noise and network
-  # flakiness must not block a merge, so this job reports and never fails
-  # the run.
+  # Dependency vulnerability check. Reports only: an advisory must be visible
+  # without blocking a merge, and a red required check would block every merge.
+  # `continue-on-error` sits on the step so the job still concludes successfully.
   audit:
     name: Audit (cargo audit)
     runs-on: ubuntu-24.04
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
       - name: Install cargo-audit
@@ -49,6 +48,7 @@ jobs:
         with:
           tool: cargo-audit
       - name: Check dependencies against the RustSec advisory database
+        continue-on-error: true
         run: cargo audit
 
   # Quick test for PRs - only Linux-x86_64
