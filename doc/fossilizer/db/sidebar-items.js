@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["conn","upgrade"],"mod":["activities","actors"]};
+window.SIDEBAR_ITEMS = {"fn":["conn","upgrade","upgrade_if_outdated"],"mod":["activities","actors"]};
