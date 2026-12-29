@@ -53,6 +53,37 @@ pub fn upgrade(config: &AppConfig) -> Result<()> {
     Ok(())
 }
 
+/// Bring the database up to the newest migration before a command uses it, but
+/// only when the database already exists. A missing file is left alone so this
+/// never creates an archive where `init` was not run. Returns the version pair
+/// when a migration happened, `None` when the file is absent or already current.
+pub fn upgrade_if_outdated(config: &AppConfig) -> Result<Option<(usize, usize)>> {
+    let database_path = config.database_path();
+    if !database_path.exists() {
+        trace!(
+            "skipping database upgrade, no database at {:?}",
+            database_path
+        );
+        return Ok(None);
+    }
+    let mut conn = Connection::open(database_path)?;
+    migrate_if_outdated(&mut conn)
+}
+
+fn migrate_if_outdated(conn: &mut Connection) -> Result<Option<(usize, usize)>> {
+    let from: usize = MIGRATIONS.current_version(conn)?.into();
+    // `to_latest` is a no-op when the database is current, so this doubles as
+    // the check.
+    MIGRATIONS.to_latest(conn)?;
+    let to: usize = MIGRATIONS.current_version(conn)?.into();
+    if to > from {
+        info!("upgraded database from version {from} to {to}");
+        Ok(Some((from, to)))
+    } else {
+        Ok(None)
+    }
+}
+
 /// Open an isolated, fully-migrated in-memory database for tests. Mirrors
 /// [`conn`] (rarray vtab + `foreign_keys`) but reads no config and skips the
 /// WAL pragma, which does not apply to `:memory:` databases. Each call yields
@@ -167,6 +198,48 @@ mod tests {
 
         let count: i64 = conn.query_row("SELECT COUNT(*) FROM activities", [], |row| row.get(0))?;
         assert_eq!(count, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn upgrade_if_outdated_migrates_a_waiting_file() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut conn = Connection::open(dir.path().join("data.sqlite3"))?;
+        MIGRATIONS.to_version(&mut conn, 3)?;
+        let seeded: usize = MIGRATIONS.current_version(&conn)?.into();
+        assert_eq!(seeded, 3);
+        drop(conn);
+
+        let config = AppConfig {
+            data_path: dir.path().to_path_buf(),
+            ..AppConfig::default()
+        };
+        let result = upgrade_if_outdated(&config)?;
+        let Some((from, to)) = result else {
+            panic!("expected an upgrade to run");
+        };
+        assert_eq!(from, 3);
+        assert!(to > from);
+
+        let conn = Connection::open(config.database_path())?;
+        let after: usize = MIGRATIONS.current_version(&conn)?.into();
+        assert_eq!(after, to);
+        // A second call is a no-op, so running it on every command is cheap.
+        assert_eq!(upgrade_if_outdated(&config)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn upgrade_if_outdated_leaves_a_missing_database_alone() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = AppConfig {
+            data_path: dir.path().join("absent"),
+            ..AppConfig::default()
+        };
+        assert_eq!(upgrade_if_outdated(&config)?, None);
+        // Running before `init` must not create an archive directory or file.
+        assert!(!config.database_path().exists());
+        assert!(!config.data_path.exists());
         Ok(())
     }
 

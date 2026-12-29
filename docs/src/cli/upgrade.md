@@ -3,10 +3,16 @@
 The `upgrade` command is used to upgrade the database and perform any other
 necessary changes after downloading a new version of Fossilizer.
 
-Run this command whenever you upgrade Fossilizer.
+Commands that read or write the database (`import`, `build`, `serve`, and the
+`mastodon` subcommands) upgrade an existing database before they start, so in
+practice you usually do not need to run `upgrade` yourself. `init` is skipped
+because no database exists yet, and a missing database is never created by the
+automatic upgrade. Pass `--no-upgrade` to any command to skip it and inspect or
+migrate by hand:
 
 ```bash
 cd my-mastodon-site
+fossilizer --no-upgrade build
 fossilizer upgrade
 ```
 

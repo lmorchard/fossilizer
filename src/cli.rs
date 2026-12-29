@@ -2,7 +2,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use std::path::{Path, PathBuf};
 
-use fossilizer::app;
+use fossilizer::{app, config, db};
 
 pub mod build;
 pub mod import;
@@ -30,6 +30,10 @@ struct Cli {
     /// Turn debugging information on (-d debug, -dd trace)
     #[arg(short, long, action = clap::ArgAction::Count)]
     debug: u8,
+
+    /// Skip the automatic database upgrade that runs before commands
+    #[arg(long)]
+    no_upgrade: bool,
 
     #[command(subcommand)]
     command: Commands,
@@ -77,6 +81,13 @@ pub async fn execute() -> Result<()> {
         config_path,
         log_level_from_flags(cli.quiet, cli.verbose, cli.debug),
     )?;
+
+    // Commands that read or write the archive start from a current schema.
+    // `init` has no database yet and `upgrade` exists to run this by hand.
+    let manages_own_schema = matches!(&cli.command, Commands::Init(_) | Commands::Upgrade(_));
+    if !cli.no_upgrade && !manages_own_schema {
+        db::upgrade_if_outdated(&config::config()?)?;
+    }
 
     match &cli.command {
         Commands::Init(args) => init::command(args).await,
