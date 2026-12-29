@@ -194,6 +194,7 @@ with a structure somewhat like this:</p>
 │   ├── index.js
 │   ├── media
 │   ├── pagefind
+│   ├── threads
 │   └── vendor
 </code></pre>
 <ul>
@@ -202,6 +203,9 @@ with a structure somewhat like this:</p>
 </li>
 <li>
 <p>An <code>index.html</code> page is generated for the site overall, linking to the pages for each day</p>
+</li>
+<li>
+<p>Reply chains of two or more posts are collected into a <code>threads/{hash}.html</code> page, in reply order. The hash is derived from the chain's first post, so a thread that spans several days still has one stable page. Posts in a thread link to it with a <code>thread</code> link; on a thread page each post links back to its <code>day</code> page. Single posts get no thread page</p>
 </li>
 <li>
 <p>The <code>media</code> directory is copied directly from <code>data/media</code></p>
@@ -229,6 +233,8 @@ with a search for <code>delve</code> already running.</p>
 <p>Skip building index page in JSON</p>
 <h3 id="--skip-activities"><a class="header" href="#--skip-activities">--skip-activities</a></h3>
 <p>Skip building pages for activities</p>
+<h3 id="--skip-threads"><a class="header" href="#--skip-threads">--skip-threads</a></h3>
+<p>Skip building reply-thread pages</p>
 <h3 id="--skip-assets"><a class="header" href="#--skip-assets">--skip-assets</a></h3>
 <p>Skip copying over web assets</p>
 

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["CalendarContext","DayTemplateContext","IndexDayContext","IndexDayEntry","IndexTemplateContext"]};
+window.SIDEBAR_ITEMS = {"struct":["CalendarContext","DayTemplateContext","IndexDayContext","IndexDayEntry","IndexTemplateContext","ThreadTemplateContext"]};
