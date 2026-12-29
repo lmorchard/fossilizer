@@ -26,12 +26,15 @@ my-mastodon-site/
 │   ├── index.js
 │   ├── media
 │   ├── pagefind
+│   ├── threads
 │   └── vendor
 ```
 
 - Activities are organized into a `{year}/{month}/{day}.html` file structure
 
 - An `index.html` page is generated for the site overall, linking to the pages for each day
+
+- Reply chains of two or more posts are collected into a `threads/{hash}.html` page, in reply order. The hash is derived from the chain's first post, so a thread that spans several days still has one stable page. Posts in a thread link to it with a `thread` link; on a thread page each post links back to its `day` page. Single posts get no thread page
 
 - The `media` directory is copied directly from `data/media`
 
@@ -63,6 +66,9 @@ Skip building index page in JSON
 
 ### --skip-activities  
 Skip building pages for activities
+
+### --skip-threads
+Skip building reply-thread pages
 
 ### --skip-assets
 Skip copying over web assets

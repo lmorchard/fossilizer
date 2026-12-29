@@ -208,6 +208,21 @@ impl<'a> Activities<'a> {
         )
     }
 
+    /// All public activities, oldest first. Used by site-wide analyses such as
+    /// reply-thread planning that need every post at once.
+    pub fn get_public_activities(&self) -> Result<Vec<Activity>> {
+        query_activities(
+            self.conn,
+            r"
+                SELECT json, schema
+                FROM activities
+                WHERE isPublic = 1
+                ORDER BY published ASC
+            ",
+            [],
+        )
+    }
+
     pub fn get_activities_by_ids(&self, ids: &[String]) -> Result<Vec<Activity>> {
         query_activities(
             self.conn,

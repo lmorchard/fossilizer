@@ -97,6 +97,7 @@
 
 .day-nav {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
@@ -164,6 +165,7 @@
 
 .post-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 1rem;
@@ -229,9 +231,9 @@
   font-size: 12px;
   color: var(--theme-text-faint);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  white-space: nowrap;
 }
 
 .post-date {
@@ -252,6 +254,15 @@
 }
 
 .post-anchor:hover {
+  color: var(--theme-accent);
+}
+
+.post-thread {
+  color: var(--theme-text-faint);
+  text-decoration: none;
+}
+
+.post-thread:hover {
   color: var(--theme-accent);
 }
 

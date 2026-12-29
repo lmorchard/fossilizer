@@ -310,6 +310,28 @@ fn actor_url_for_status(status: &megalodon::entities::Status, status_uri: &Url) 
     uri.into()
 }
 
+// in_reply_to_uri_for_status turns the API's `in_reply_to_id` into a status
+// URI. Mastodon status ids are unique per server, and a status URI ends in its
+// id, so swapping the trailing segment yields the parent's URI when the parent
+// lives on the same server as the reply. If the parent is elsewhere (or the
+// server uses a different URI shape) the result simply matches nothing in the
+// archive, so the reply gets no thread page rather than a wrong one.
+fn in_reply_to_uri_for_status(status: &megalodon::entities::Status) -> Option<String> {
+    let in_reply_to_id = status.in_reply_to_id.as_ref()?;
+    if in_reply_to_id.is_empty() {
+        return None;
+    }
+    let mut uri = url::Url::parse(status.uri.as_str()).ok()?;
+    let segments = uri.path_segments()?;
+    let mut path: Vec<String> = segments.map(String::from).collect();
+    if path.is_empty() {
+        return None;
+    }
+    path.last_mut()?.clone_from(in_reply_to_id);
+    uri.set_path(&path.join("/"));
+    Some(uri.into())
+}
+
 impl TryFrom<megalodon::entities::Status> for Activity {
     type Error = url::ParseError;
 
@@ -324,6 +346,8 @@ impl TryFrom<megalodon::entities::Status> for Activity {
 
         // todo: better account for polls, retoots, etc?
         let content_is_remote = is_remote_account(&status.account.acct);
+
+        let in_reply_to = in_reply_to_uri_for_status(&status);
 
         let activity_type_field = if status.reblog.is_some() {
             "Announce"
@@ -375,6 +399,7 @@ impl TryFrom<megalodon::entities::Status> for Activity {
                 url: status.url.unwrap_or_else(|| status.uri.clone()),
                 type_field: "Note".to_string(),
                 published: status.created_at,
+                in_reply_to,
                 content: if content_is_remote {
                     Some(sanitize_remote_html(&status.content))
                 } else {
@@ -508,6 +533,38 @@ mod tests {
             chrono::DateTime::from_str("2023-07-16T22:02:21.535Z").unwrap();
         assert_eq!(activity.published, expected_published);
         assert_eq!(object.published, expected_published);
+    }
+
+    #[test]
+    fn test_status_reply_carries_parent_uri() {
+        let mut status: megalodon::entities::Status =
+            serde_json::from_str(JSON_MASTODON_STATUS_WITH_ATTACHMENT).unwrap();
+        status.in_reply_to_id = Some("110726017288384410".to_string());
+        let activity = Activity::try_from(status).unwrap();
+        let object = activity.object.object().unwrap();
+        assert_eq!(
+            object.in_reply_to.as_deref(),
+            Some("https://hackers.town/users/lmorchard/statuses/110726017288384410")
+        );
+    }
+
+    #[test]
+    fn test_status_without_reply_has_no_parent_uri() {
+        let status: megalodon::entities::Status =
+            serde_json::from_str(JSON_MASTODON_STATUS_WITH_ATTACHMENT).unwrap();
+        let activity = Activity::try_from(status).unwrap();
+        let object = activity.object.object().unwrap();
+        assert_eq!(object.in_reply_to, None);
+    }
+
+    #[test]
+    fn test_empty_reply_id_yields_no_parent_uri() {
+        let mut status: megalodon::entities::Status =
+            serde_json::from_str(JSON_MASTODON_STATUS_WITH_ATTACHMENT).unwrap();
+        status.in_reply_to_id = Some(String::new());
+        let activity = Activity::try_from(status).unwrap();
+        let object = activity.object.object().unwrap();
+        assert_eq!(object.in_reply_to, None);
     }
 
     #[test]

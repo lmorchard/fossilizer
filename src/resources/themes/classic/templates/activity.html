@@ -11,6 +11,12 @@
         <time is="formatted-time" data-pagefind-meta="title" datetime="{{ activity.published }}" title="{{ activity.published }}">{{ activity.published }}</time>
       {%- endif -%}
       <a href="#anchor-{{ activity.id | sha256 }}">#</a>
+      {%- if thread_href -%}
+        · <a href="{{ site_root ~ "/" ~ thread_href }}">thread</a>
+      {%- endif -%}
+      {%- if day_href -%}
+        · <a href="{{ site_root ~ "/" ~ day_href }}">day</a>
+      {%- endif -%}
     </h3>
     <div class="title">{{ actor.name }}</div>
     <div class="subtitle">@<a href="{{ actor.url | safeurl | safe }}" target="_blank">{{ actor.url }}</a></div>

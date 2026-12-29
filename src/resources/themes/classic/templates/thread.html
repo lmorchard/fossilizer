@@ -1,0 +1,24 @@
+{% extends "layout.html" %}
+
+{% block head %}
+  <title>Thread · {{ date | safe }}</title>
+{% endblock head %}
+
+{% block pagetitle %}
+  Thread · {{ date | safe }}
+{% endblock pagetitle %}
+
+{% block content %}
+  <archive-activity-list id="main-list" data-pagefind-body data-pagefind-meta="title:Thread {{ date | safe }}">
+    <archive-activity-list-contents>
+      {% for activity in activities %}
+        {% set thread_href = false %}
+        {% set day_href = day_links | get(key=activity.id, default="") %}
+        {% include "activity.html" %}
+      {% endfor %}
+    </archive-activity-list-contents>
+    <archive-activity-list-next-page>
+      <a href="{{ site_root }}/{{ date }}.html" title="{{ date }}">← {{ date }}</a>
+    </archive-activity-list-next-page>
+  </archive-activity-list>
+{% endblock content %}

@@ -4,7 +4,7 @@ use crate::themes::{copy_embedded_themes, copy_embedded_web_assets};
 use crate::{activitystreams, db, templates, util};
 use anyhow::{Context, Result};
 use rayon::prelude::*;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::prelude::*;
 use std::path::{Path, PathBuf};
@@ -118,16 +118,188 @@ pub fn plan_activities_pages(
     Ok(entries)
 }
 
+/// A reply chain with at least two posts, rendered as one page.
+pub struct ThreadPage {
+    /// Object (status) id of the chain root; thread pages are keyed by it
+    pub root_id: String,
+    /// Date of the root post, in yyyy/mm/dd
+    pub date: String,
+    /// Path of the thread page, relative to the build root
+    pub path: PathBuf,
+    /// Posts in the chain, oldest first
+    pub activities: Vec<activitystreams::Activity>,
+}
+
+/// Result of planning thread pages across the whole archive.
+pub struct ThreadPlan {
+    pub pages: Vec<ThreadPage>,
+    /// Activity id -> thread page path (relative to the build root), for every
+    /// post that belongs to a chain of two or more.
+    pub thread_links: HashMap<String, String>,
+    /// Activity id -> day page path (relative to the build root).
+    pub day_links: HashMap<String, String>,
+}
+
+/// Group public activities into reply chains and plan one page per chain of
+/// two or more posts. A chain is keyed by its root — the oldest ancestor the
+/// archive holds — so a chain that crosses midnight still gets exactly one
+/// page, and a lone post gets none.
+pub fn plan_thread_pages(activities: &[activitystreams::Activity]) -> ThreadPlan {
+    // `inReplyTo` names a post's object id (the status), not the activity id
+    // (`<status>/activity`), so parent lookups go through object ids.
+    let mut by_object_id: HashMap<&str, &activitystreams::Activity> = HashMap::new();
+    for activity in activities {
+        if let Some(object) = activity.object.object() {
+            by_object_id.insert(object.id.as_str(), activity);
+        }
+    }
+
+    // Follow in_reply_to up to the oldest ancestor present in the archive.
+    // The visited set bounds a malformed chain that loops back on itself; a
+    // cycle resolves to the smallest id it contains, so every post in the
+    // cycle agrees on one root.
+    let root_of = |start: &str| -> String {
+        let mut current = start.to_string();
+        let mut visited: HashSet<String> = HashSet::new();
+        loop {
+            if !visited.insert(current.clone()) {
+                return visited.into_iter().min().unwrap_or(current);
+            }
+            let Some(parent) = by_object_id
+                .get(current.as_str())
+                .and_then(|activity| activity.object.object())
+                .and_then(|object| object.in_reply_to.as_ref())
+            else {
+                return current;
+            };
+            if !by_object_id.contains_key(parent.as_str()) {
+                return current;
+            }
+            current.clone_from(parent);
+        }
+    };
+
+    let mut day_links = HashMap::new();
+    let mut chains: BTreeMap<String, Vec<activitystreams::Activity>> = BTreeMap::new();
+    for activity in activities {
+        day_links.insert(
+            activity.id.clone(),
+            format!("{}.html", activity.published.format("%Y/%m/%d")),
+        );
+        let Some(object) = activity.object.object() else {
+            continue;
+        };
+        chains
+            .entry(root_of(object.id.as_str()))
+            .or_default()
+            .push(activity.clone());
+    }
+
+    let mut pages = Vec::new();
+    let mut thread_links = HashMap::new();
+    for (root_id, mut chain) in chains {
+        if chain.len() < 2 {
+            continue;
+        }
+        chain.sort_by(|a, b| a.published.cmp(&b.published).then_with(|| a.id.cmp(&b.id)));
+        let path = PathBuf::from("threads").join(format!("{}.html", sha256::digest(&root_id)));
+        let path_string = path.to_string_lossy().to_string();
+        for activity in &chain {
+            thread_links.insert(activity.id.clone(), path_string.clone());
+        }
+        pages.push(ThreadPage {
+            root_id: root_id.clone(),
+            date: chain[0].published.format("%Y/%m/%d").to_string(),
+            path,
+            activities: chain,
+        });
+    }
+    pages.sort_by(|a, b| a.root_id.cmp(&b.root_id));
+
+    ThreadPlan {
+        pages,
+        thread_links,
+        day_links,
+    }
+}
+
+/// Resolve each activity's actor from `actors`, skipping (rather than
+/// panicking on) activities whose actor the archive cannot resolve.
+fn resolve_actors(
+    activities: Vec<activitystreams::Activity>,
+    actors: &HashMap<String, activitystreams::Actor>,
+) -> Vec<activitystreams::Activity> {
+    activities
+        .into_iter()
+        .filter_map(|mut activity| {
+            let Some(actor_id) = activity.actor.id() else {
+                warn!("skipping activity with no actor id");
+                return None;
+            };
+            let Some(actor) = actors.get(actor_id) else {
+                warn!("skipping activity: actor {actor_id:?} not found");
+                return None;
+            };
+            activity.actor = activitystreams::IdOrObject::Object(actor.clone());
+            Some(activity)
+        })
+        .collect()
+}
+
+pub fn generate_thread_pages(
+    config: &AppConfig,
+    build_path: &PathBuf,
+    tera: &Tera,
+    actors: &HashMap<String, activitystreams::Actor>,
+    plan: &ThreadPlan,
+) -> Result<()> {
+    info!("Generating {} thread pages", plan.pages.len());
+    plan.pages
+        .par_iter()
+        .try_for_each(|page| generate_thread_page(config, build_path, tera, actors, plan, page))
+}
+
+pub fn generate_thread_page(
+    _config: &AppConfig,
+    build_path: &PathBuf,
+    tera: &Tera,
+    actors: &HashMap<String, activitystreams::Actor>,
+    plan: &ThreadPlan,
+    page: &ThreadPage,
+) -> Result<()> {
+    let activities = resolve_actors(page.activities.clone(), actors);
+    if activities.len() < 2 {
+        debug!("skipping thread {} with unresolved posts", page.root_id);
+        return Ok(());
+    }
+    let date = activities[0].published.format("%Y/%m/%d").to_string();
+    templates::render_to_file(
+        tera,
+        &PathBuf::from(build_path).join(&page.path),
+        "thread.html",
+        contexts::ThreadTemplateContext {
+            // Thread pages live at threads/<hash>.html, one level deep.
+            site_root: "..".to_string(),
+            date: date.clone(),
+            root_id: page.root_id.clone(),
+            activities,
+            thread_links: plan.thread_links.clone(),
+            day_links: plan.day_links.clone(),
+        },
+    )
+}
+
 pub fn generate_activities_pages(
     config: &AppConfig,
     build_path: &PathBuf,
     tera: &Tera,
     actors: &HashMap<String, activitystreams::Actor>,
     day_entries: &Vec<contexts::IndexDayContext>,
+    plan: &ThreadPlan,
 ) -> Result<()> {
     info!("Generating {} per-day pages", day_entries.len());
     day_entries.par_iter().try_for_each(|day_entry| {
-        generate_activity_page(config, build_path, tera, actors, day_entry)
+        generate_activity_page(config, build_path, tera, actors, day_entry, plan)
     })
 }
 
@@ -137,6 +309,7 @@ pub fn generate_activity_page(
     tera: &Tera,
     actors: &HashMap<String, activitystreams::Actor>,
     day_entry: &contexts::IndexDayContext,
+    plan: &ThreadPlan,
 ) -> Result<()> {
     let db_conn = db::conn(config)?;
     let db_activities = db::activities::Activities::new(&db_conn);
@@ -144,26 +317,14 @@ pub fn generate_activity_page(
     let day = &day_entry.current.date;
     let day_path = &day_entry.current.path;
 
-    let items: Vec<activitystreams::Activity> = db_activities
-        .get_activities_for_day(day)?
-        .into_iter()
-        .filter(activitystreams::Activity::is_public)
-        .filter_map(|mut activity| {
-            // Skip (rather than panic on) activities whose actor can't be
-            // resolved — the DB can legitimately lack an actor an activity
-            // references (see get_actors, which skips un-parseable rows).
-            let Some(actor_id) = activity.actor.id() else {
-                warn!("skipping activity with no actor id on {day}");
-                return None;
-            };
-            let Some(actor) = actors.get(actor_id) else {
-                warn!("skipping activity on {day}: actor {actor_id:?} not found");
-                return None;
-            };
-            activity.actor = activitystreams::IdOrObject::Object(actor.clone());
-            Some(activity)
-        })
-        .collect();
+    let items: Vec<activitystreams::Activity> = resolve_actors(
+        db_activities
+            .get_activities_for_day(day)?
+            .into_iter()
+            .filter(activitystreams::Activity::is_public)
+            .collect(),
+        actors,
+    );
 
     templates::render_to_file(
         tera,
@@ -173,6 +334,7 @@ pub fn generate_activity_page(
             site_root: "../..".to_string(),
             activities: items,
             day: day_entry.clone(),
+            thread_links: plan.thread_links.clone(),
         },
     )?;
 
@@ -240,7 +402,7 @@ mod tests {
         let activities = Activities::new(&conn);
         for (id, published) in entries {
             let mut value = base.clone();
-            value["id"] = serde_json::json!(format!("https://example.test/act/{id}"));
+            value["id"] = serde_json::json!(format!("https://example.test/act/{id}/activity"));
             value["published"] = serde_json::json!(published);
             activities.import_activity(&value).unwrap();
         }
@@ -387,7 +549,8 @@ mod tests {
         drop(conn);
 
         let tera = templates::init(&config)?;
-        generate_activities_pages(&config, &build, &tera, &actors, &entries)?;
+        let plan = plan_thread_pages(&[]);
+        generate_activities_pages(&config, &build, &tera, &actors, &entries, &plan)?;
 
         let page = build.join("2021/07/01.html");
         assert!(page.exists(), "per-day page should be generated");
@@ -460,7 +623,8 @@ mod tests {
         let tera = templates::init(&config)?;
 
         // Must not panic: the orphaned activity is skipped, the page still renders.
-        generate_activities_pages(&config, &build, &tera, &actors, &entries)?;
+        let plan = plan_thread_pages(&[]);
+        generate_activities_pages(&config, &build, &tera, &actors, &entries, &plan)?;
 
         let page = build.join("2021/07/01.html");
         assert!(
@@ -468,6 +632,227 @@ mod tests {
             "day page should render with the orphan skipped"
         );
         assert!(fs::read_to_string(page)?.to_lowercase().contains("<html"));
+        Ok(())
+    }
+
+    // --- Reply threads (#24) ---
+
+    /// Seed public activities, each with an optional `inReplyTo` pointed at
+    /// another activity id in the same set.
+    fn seed_thread_conn(entries: &[(&str, &str, Option<&str>)]) -> rusqlite::Connection {
+        let conn = db::open_in_memory().unwrap();
+        let base: serde_json::Value = serde_json::from_str(ACTIVITY).unwrap();
+        let activities = Activities::new(&conn);
+        for (id, published, parent) in entries {
+            let mut value = base.clone();
+            value["id"] = serde_json::json!(format!("https://example.test/act/{id}/activity"));
+            value["object"]["id"] = serde_json::json!(format!("https://example.test/act/{id}"));
+            value["published"] = serde_json::json!(published);
+            value["object"]["inReplyTo"] = match parent {
+                Some(parent) => serde_json::json!(format!("https://example.test/act/{parent}")),
+                None => serde_json::Value::Null,
+            };
+            activities.import_activity(&value).unwrap();
+        }
+        conn
+    }
+
+    fn public_activities(conn: &rusqlite::Connection) -> Vec<activitystreams::Activity> {
+        Activities::new(conn).get_public_activities().unwrap()
+    }
+
+    #[test]
+    fn plan_thread_pages_groups_a_chain_oldest_first() {
+        let conn = seed_thread_conn(&[
+            ("c", "2021-07-01T12:02:00Z", Some("b")),
+            ("a", "2021-07-01T12:00:00Z", None),
+            ("b", "2021-07-01T12:01:00Z", Some("a")),
+        ]);
+
+        let plan = plan_thread_pages(&public_activities(&conn));
+
+        assert_eq!(plan.pages.len(), 1);
+        let page = &plan.pages[0];
+        assert_eq!(page.root_id, "https://example.test/act/a");
+        let ids: Vec<&str> = page.activities.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            vec![
+                "https://example.test/act/a/activity",
+                "https://example.test/act/b/activity",
+                "https://example.test/act/c/activity"
+            ]
+        );
+        assert_eq!(
+            page.path,
+            PathBuf::from("threads").join(format!("{}.html", sha256::digest(&page.root_id)))
+        );
+        // Every post in the chain links to the same thread page.
+        let expected = page.path.to_string_lossy().to_string();
+        for id in ids {
+            assert_eq!(plan.thread_links.get(id), Some(&expected));
+        }
+    }
+
+    #[test]
+    fn plan_thread_pages_gives_a_lone_post_no_page() {
+        let conn = seed_thread_conn(&[("a", "2021-07-01T12:00:00Z", None)]);
+
+        let plan = plan_thread_pages(&public_activities(&conn));
+
+        assert!(plan.pages.is_empty());
+        assert!(plan.thread_links.is_empty());
+        assert_eq!(
+            plan.day_links.get("https://example.test/act/a/activity"),
+            Some(&"2021/07/01.html".to_string())
+        );
+    }
+
+    #[test]
+    fn plan_thread_pages_keeps_a_cross_day_chain_on_one_page() {
+        let conn = seed_thread_conn(&[
+            ("a", "2021-07-01T23:59:00Z", None),
+            ("b", "2021-07-02T00:01:00Z", Some("a")),
+        ]);
+
+        let plan = plan_thread_pages(&public_activities(&conn));
+
+        assert_eq!(plan.pages.len(), 1);
+        assert_eq!(plan.pages[0].date, "2021/07/01");
+        assert_eq!(plan.pages[0].activities.len(), 2);
+    }
+
+    #[test]
+    fn plan_thread_pages_ignores_a_reply_whose_parent_is_missing() {
+        let conn = seed_thread_conn(&[("b", "2021-07-01T12:01:00Z", Some("absent"))]);
+
+        let plan = plan_thread_pages(&public_activities(&conn));
+
+        assert!(plan.pages.is_empty());
+        assert!(plan.thread_links.is_empty());
+    }
+
+    #[test]
+    fn plan_thread_pages_survives_a_reply_cycle() {
+        let conn = seed_thread_conn(&[
+            ("a", "2021-07-01T12:00:00Z", Some("b")),
+            ("b", "2021-07-01T12:01:00Z", Some("a")),
+        ]);
+
+        // Must terminate rather than walk the cycle forever.
+        let plan = plan_thread_pages(&public_activities(&conn));
+
+        assert_eq!(plan.pages.len(), 1);
+        assert_eq!(plan.pages[0].activities.len(), 2);
+    }
+
+    /// Seed an on-disk database (which `generate_activity_page` reopens by
+    /// itself) with a two-post chain plus its actor.
+    fn seed_thread_database(config: &AppConfig) -> Result<()> {
+        let conn = db::open_migrated_file(&config.database_path())?;
+        let base: serde_json::Value = serde_json::from_str(ACTIVITY)?;
+        let activities = Activities::new(&conn);
+        for (id, published, parent) in [
+            ("a", "2021-07-01T12:00:00Z", None),
+            ("b", "2021-07-01T12:01:00Z", Some("a")),
+        ] {
+            let mut value = base.clone();
+            value["id"] = serde_json::json!(format!("https://example.test/act/{id}/activity"));
+            value["object"]["id"] = serde_json::json!(format!("https://example.test/act/{id}"));
+            value["published"] = serde_json::json!(published);
+            value["content"] = serde_json::json!(format!("body of {id}"));
+            value["object"]["content"] = serde_json::json!(format!("body of {id}"));
+            value["object"]["inReplyTo"] = match parent {
+                Some(parent) => serde_json::json!(format!("https://example.test/act/{parent}")),
+                None => serde_json::Value::Null,
+            };
+            activities.import_activity(&value)?;
+        }
+        let mut actor: serde_json::Value = serde_json::from_str(ACTOR)?;
+        actor["id"] = serde_json::json!(ACTIVITY_ACTOR_ID);
+        db::actors::Actors::new(&conn).import_actor(&actor)?;
+        Ok(())
+    }
+
+    #[test]
+    fn generate_thread_pages_renders_a_chain_and_links_it() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().join("build");
+        let data = dir.path().join("data");
+        fs::create_dir_all(&data)?;
+        let config = test_config(&data, &build);
+        seed_thread_database(&config)?;
+
+        let conn = db::open_migrated_file(&config.database_path())?;
+        let actors = db::actors::Actors::new(&conn).get_actors_by_id()?;
+        let entries = plan_activities_pages(&build, &Activities::new(&conn))?;
+        let plan = plan_thread_pages(&public_activities(&conn));
+        drop(conn);
+
+        let tera = templates::init(&config)?;
+        generate_activities_pages(&config, &build, &tera, &actors, &entries, &plan)?;
+        generate_thread_pages(&config, &build, &tera, &actors, &plan)?;
+
+        let thread_page = build.join(&plan.pages[0].path);
+        assert!(thread_page.exists(), "thread page should be generated");
+        let html = fs::read_to_string(&thread_page)?;
+        let first = html.find("body of a").expect("root post rendered");
+        let second = html.find("body of b").expect("reply rendered");
+        assert!(first < second, "posts should render in reply order");
+        // The thread page links back to the day page of its posts.
+        assert!(
+            html.contains("href=\"../2021/07/01.html\" title=\"View this post in its day\""),
+            "thread page should link each post to its day page"
+        );
+
+        // The day page links the posts into the thread.
+        let day_html = fs::read_to_string(build.join("2021/07/01.html"))?;
+        let thread_href = format!(
+            "href=\"../../{}\" title=\"View this reply thread\"",
+            plan.pages[0].path.to_string_lossy()
+        );
+        assert!(
+            day_html.contains(&thread_href),
+            "day page should link to the thread page: {thread_href}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn generate_thread_pages_skips_chain_with_unresolved_posts() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let build = dir.path().join("build");
+        let data = dir.path().join("data");
+        fs::create_dir_all(&data)?;
+        let config = test_config(&data, &build);
+        // Same chain, but no actor imported at all.
+        {
+            let conn = db::open_migrated_file(&config.database_path())?;
+            let base: serde_json::Value = serde_json::from_str(ACTIVITY)?;
+            for (id, parent) in [("a", None), ("b", Some("a"))] {
+                let mut value = base.clone();
+                value["id"] = serde_json::json!(format!("https://example.test/act/{id}/activity"));
+                value["object"]["id"] = serde_json::json!(format!("https://example.test/act/{id}"));
+                value["object"]["inReplyTo"] = match parent {
+                    Some(parent) => serde_json::json!(format!("https://example.test/act/{parent}")),
+                    None => serde_json::Value::Null,
+                };
+                Activities::new(&conn).import_activity(&value)?;
+            }
+        }
+
+        let conn = db::open_migrated_file(&config.database_path())?;
+        let actors = db::actors::Actors::new(&conn).get_actors_by_id()?;
+        let plan = plan_thread_pages(&public_activities(&conn));
+        drop(conn);
+
+        let tera = templates::init(&config)?;
+        generate_thread_pages(&config, &build, &tera, &actors, &plan)?;
+
+        assert!(
+            !build.join(&plan.pages[0].path).exists(),
+            "thread page should not render without resolvable posts"
+        );
         Ok(())
     }
 }

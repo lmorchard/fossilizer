@@ -30,6 +30,8 @@
 
   <div class="posts-stream" data-pagefind-body data-pagefind-meta="title:{{ day.current.date | safe }}">
     {% for activity in activities %}
+      {% set thread_href = thread_links | get(key=activity.id, default="") %}
+      {% set day_href = false %}
       {% include "activity.html" %}
     {% endfor %}
   </div>

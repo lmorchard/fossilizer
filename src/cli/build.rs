@@ -16,6 +16,9 @@ pub struct BuildArgs {
     /// Skip building pages for activities
     #[arg(long)]
     skip_activities: bool,
+    /// Skip building reply-thread pages
+    #[arg(long)]
+    skip_threads: bool,
     /// Skip copying over web assets
     #[arg(long)]
     skip_assets: bool,
@@ -29,6 +32,7 @@ pub async fn command(args: &BuildArgs) -> Result<()> {
     let skip_index = args.skip_index;
     let skip_index_json = args.skip_index_json;
     let skip_activities = args.skip_activities;
+    let skip_threads = args.skip_threads;
     let skip_assets = args.skip_assets;
 
     config::update(|config| {
@@ -59,6 +63,8 @@ pub async fn command(args: &BuildArgs) -> Result<()> {
         let actors = db_actors.get_actors_by_id()?;
         let day_entries =
             site_generator::plan_activities_pages(&config.build_path, &db_activities)?;
+        let thread_plan =
+            site_generator::plan_thread_pages(&db_activities.get_public_activities()?);
         if !skip_index {
             site_generator::generate_index_page(&config.build_path, &day_entries, &tera)?;
         }
@@ -72,6 +78,16 @@ pub async fn command(args: &BuildArgs) -> Result<()> {
                 &tera,
                 &actors,
                 &day_entries,
+                &thread_plan,
+            )?;
+        }
+        if !skip_threads {
+            site_generator::generate_thread_pages(
+                &config,
+                &config.build_path,
+                &tera,
+                &actors,
+                &thread_plan,
             )?;
         }
     }

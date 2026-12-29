@@ -21,6 +21,12 @@
         <span class="post-date">{{ activity.published }}</span>
       {%- endif -%}
       <a class="post-anchor" href="#{{ post_id }}" title="Permalink">#</a>
+      {%- if thread_href -%}
+        <a class="post-thread" href="{{ site_root ~ "/" ~ thread_href }}" title="View this reply thread">thread</a>
+      {%- endif -%}
+      {%- if day_href -%}
+        <a class="post-thread" href="{{ site_root ~ "/" ~ day_href }}" title="View this post in its day">day</a>
+      {%- endif -%}
     </div>
   </header>
 
