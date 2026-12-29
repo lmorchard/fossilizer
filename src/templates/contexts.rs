@@ -25,6 +25,27 @@ pub struct DayTemplateContext {
     pub day: IndexDayContext,
     /// The set of activities posted on the current day
     pub activities: Vec<activitystreams::Activity>,
+    /// Activity id -> thread page path for posts that belong to a reply chain,
+    /// relative to the site root. Empty when the post has no thread page.
+    #[serde(default)]
+    pub thread_links: HashMap<String, String>,
+}
+
+/// Base template context for the `thread.html` template.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ThreadTemplateContext {
+    /// Relative path to the site root from the current page
+    pub site_root: String,
+    /// Date of the thread's first post, in yyyy/mm/dd
+    pub date: String,
+    /// Object (status) id of the chain root
+    pub root_id: String,
+    /// The chain's posts, oldest first
+    pub activities: Vec<activitystreams::Activity>,
+    /// Activity id -> thread page path, relative to the site root
+    pub thread_links: HashMap<String, String>,
+    /// Activity id -> day page path, relative to the site root
+    pub day_links: HashMap<String, String>,
 }
 
 /// Context for a day, including previous and next days for navigation purposes

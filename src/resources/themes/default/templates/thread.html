@@ -1,0 +1,30 @@
+{% extends "layout.html" %}
+
+{% block head %}
+  <title>Thread · {{ date | safe }} · old-toots.lmorchard.com</title>
+{% endblock head %}
+
+{% block content %}
+  <nav class="day-banner" data-pagefind-ignore>
+    <div class="day-nav">
+      <a class="nav-prev" href="{{ site_root }}/{{ date }}.html">← {{ date }}</a>
+      <h1 class="day-title">Thread · {{ date }}</h1>
+      <a class="nav-next" href="{{ site_root }}/index.html">Timeline Archive</a>
+    </div>
+    <div class="day-meta">{{ activities | length }} post(s) in reply order</div>
+  </nav>
+
+  <div class="posts-stream" data-pagefind-body data-pagefind-meta="title:Thread {{ date }}">
+    {% for activity in activities %}
+      {% set thread_href = false %}
+      {% set day_href = day_links | get(key=activity.id, default="") %}
+      {% include "activity.html" %}
+    {% endfor %}
+  </div>
+
+  <nav class="day-nav-bottom" data-pagefind-ignore>
+    <a class="nav-prev" href="{{ site_root }}/{{ date }}.html">← {{ date }}</a>
+    <a class="nav-index" href="{{ site_root }}/index.html">Timeline Archive</a>
+    <span></span>
+  </nav>
+{% endblock content %}
