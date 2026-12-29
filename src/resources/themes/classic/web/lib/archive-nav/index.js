@@ -22,7 +22,7 @@ class ArchiveNavSearch extends HTMLElement {
     this.setAttribute("id", id);
 
     if (PagefindUI) {
-      new PagefindUI({
+      const searchUI = new PagefindUI({
         element: `#${this.id}`,
         showImages: true,
         showSubResults: true,
@@ -30,6 +30,14 @@ class ArchiveNavSearch extends HTMLElement {
         pageSize: 3,
         baseUrl: topUrl
       });
+
+      // A `?q=<term>` query string kicks off a search on load, so a search is
+      // bookmarkable and shareable.
+      const term = new URLSearchParams(window.location.search).get("q");
+      if (term && term.trim()) {
+        searchUI.triggerSearch(term.trim());
+        this.scrollIntoView({ block: "start" });
+      }
     }
   }
 }

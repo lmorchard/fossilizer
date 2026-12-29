@@ -1,16 +1,29 @@
 import "./maze.js";
 
+// A `?q=<term>` query string kicks off a search on load, so a search is
+// bookmarkable and shareable.
+function querySearchTerm() {
+  const term = new URLSearchParams(window.location.search).get("q");
+  return term && term.trim() ? term.trim() : null;
+}
+
 // Initialize Pagefind search if present
 window.addEventListener("DOMContentLoaded", () => {
   const searchEl = document.querySelector("#search");
   if (searchEl && window.PagefindUI) {
-    new window.PagefindUI({
+    const searchUI = new window.PagefindUI({
       element: "#search",
       showImages: true,
       showSubResults: true,
       highlightParam: "highlight",
       pageSize: 5,
     });
+
+    const term = querySearchTerm();
+    if (term) {
+      searchUI.triggerSearch(term);
+      searchEl.scrollIntoView({ block: "start" });
+    }
   }
 
   // On index.html, auto-load recent days' posts into #recent-posts

@@ -41,6 +41,12 @@ my-mastodon-site/
 
 You can customize both the templates and the static web assets used in this build. Check out [the `init --customize` option](./init.md#--customize) for more information.
 
+### Bookmarkable searches
+
+The generated search box reads a `q` query string on load, so a search can be
+bookmarked or shared. For example, `https://example.com/?q=delve` opens the site
+with a search for `delve` already running.
+
 ## Options
 
 ### --theme <THEME>
